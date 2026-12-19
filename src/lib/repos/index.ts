@@ -37,7 +37,7 @@ type Repo = {
   checkError: string | null;
 };
 
-type WatchedRepo = Repo & {
+export type WatchedRepo = Repo & {
   /** In the owner's focus. Every watched repo is returned; callers narrow by this flag. */
   focused: boolean;
 };
@@ -108,7 +108,7 @@ async function describeRepo(gh: Gh, repo: ListedRepo): Promise<Repo> {
 }
 
 /** A failure that belongs to one repo, not to `gh` itself. */
-function isRepoFailure(error: unknown): boolean {
+export function isRepoFailure(error: unknown): boolean {
   return (
     error instanceof GhError &&
     (error.kind === "failed" || error.kind === "not-found")

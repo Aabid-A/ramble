@@ -11,13 +11,13 @@ export type ListedRepo = {
   archived: boolean;
 };
 
-function unexpected(what: string, cause?: unknown): GhError {
+export function unexpected(what: string, cause?: unknown): GhError {
   return new GhError("failed", ghMessages.failed, {
     cause: cause ?? new Error(what),
   });
 }
 
-function parseJson(output: string, what: string): unknown {
+export function parseJson(output: string, what: string): unknown {
   try {
     return JSON.parse(output);
   } catch (error) {
