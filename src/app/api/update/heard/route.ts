@@ -1,5 +1,7 @@
-import { isRecord, StoreError } from "@/lib/store";
+import { isRecord } from "@/lib/store";
 import { markHeard } from "@/lib/update";
+
+import { errorResponse } from "../../error-response";
 
 /** A clock a little ahead of the server's is still believed. */
 const CLOCK_SKEW_MS = 60_000;
@@ -33,12 +35,6 @@ export async function POST(request: Request): Promise<Response> {
     await markHeard(through);
     return new Response(null, { status: 204 });
   } catch (error) {
-    if (error instanceof StoreError) {
-      return Response.json(
-        { error: error.message, kind: "store" },
-        { status: 500 },
-      );
-    }
-    throw error;
+    return errorResponse(error);
   }
 }

@@ -27,7 +27,9 @@ export class HerdrError extends Error {}
 /** Runs `hc` with an argument array; resolves to its stdout, or null when `hc` isn't installed. */
 export type Hc = (args: string[]) => Promise<string | null>;
 
-const HC_TIMEOUT_MS = 5000;
+// `hc ls` answers in milliseconds; a hung `hc` must leave the update's 5 s
+// budget for GitHub, and then shows as "Couldn't check Herdr."
+const HC_TIMEOUT_MS = 1500;
 
 const runHc: Hc = (args) =>
   new Promise((resolve, reject) => {

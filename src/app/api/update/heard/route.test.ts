@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { StoreError } from "@/lib/store";
+
 const { markHeard } = vi.hoisted(() => ({ markHeard: vi.fn() }));
 vi.mock("@/lib/update", () => ({ markHeard }));
 
@@ -31,5 +33,17 @@ describe("POST /api/update/heard", () => {
       expect((await POST(post(body))).status).toBe(400);
     }
     expect(markHeard).not.toHaveBeenCalled();
+  });
+
+  it("names a broken settings file", async () => {
+    markHeard.mockRejectedValue(new StoreError("Fix settings.json."));
+    const res = await POST(
+      post(JSON.stringify({ through: "2026-12-19T10:00:00.000Z" })),
+    );
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({
+      error: "Fix settings.json.",
+      kind: "store",
+    });
   });
 });

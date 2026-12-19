@@ -4,7 +4,7 @@ import type { UpdateItem } from "./items";
 import { buildScript, spokenTime } from "./sentences";
 
 const now = new Date(2026, 11, 19, 10, 0);
-const radar = { repo: "radar", fullName: "Aabid-A/radar" };
+const radar = { repoName: "radar", fullName: "Aabid-A/radar" };
 const link = (number: number, title: string) => ({
   ...radar,
   number,

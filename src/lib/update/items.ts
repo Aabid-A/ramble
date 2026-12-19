@@ -5,24 +5,25 @@ import type { OpenPullRequest, RepoActivity } from "./query";
 
 export type UpdatePart = "needs-you" | "in-flight" | "done";
 
-type Repo = {
+/** The repo an item belongs to. */
+type ItemRepo = {
   /** The repo as spoken: its name. */
-  repo: string;
+  repoName: string;
   /** `owner/name`, for answering the item later. */
   fullName: string;
 };
 
-type Linked = Repo & { number: number; title: string; url: string };
+type Linked = ItemRepo & { number: number; title: string; url: string };
 
 export type UpdateItem =
   | (Linked & { kind: "review" })
   | (Linked & { kind: "needs-human" })
   | (Linked & { kind: "decisions"; decisions: number })
-  | (Repo & { kind: "ci-failing"; branch: string; url: string })
-  | (Repo & { kind: "herdr-blocked"; where: string })
+  | (ItemRepo & { kind: "ci-failing"; branch: string; url: string })
+  | (ItemRepo & { kind: "herdr-blocked"; where: string })
   | (Linked & { kind: "in-progress" })
   | (Linked & { kind: "agent-pr" })
-  | (Repo & { kind: "herdr-working"; where: string })
+  | (ItemRepo & { kind: "herdr-working"; where: string })
   | (Linked & { kind: "merged" })
   | (Linked & { kind: "closed" });
 
@@ -104,20 +105,37 @@ const isAgentPr = (pr: OpenPullRequest) =>
  * request for them. Other PRs (dependency bumps, outside work) wait for the
  * owner only when they ask for the owner's review.
  */
-function waitsForOwner(pr: OpenPullRequest, owner: string): boolean {
+function waitsForOwner(
+  pr: OpenPullRequest,
+  owner: string,
+  inProgress: Set<number>,
+): boolean {
   if (pr.reviewers.some((login) => login.toLowerCase() === owner.toLowerCase()))
     return true;
   return (
     isAgentPr(pr) &&
     !pr.draft &&
     !pr.changesRequested &&
-    !pr.closingIssues.some((issue) => issue.labels.includes("in-progress"))
+    !forIssueInProgress(pr, inProgress)
   );
 }
 
+/** The PR's issues, from its `agent/<n>-…` branch and the issues it closes. */
+const prIssues = (pr: OpenPullRequest): number[] => [
+  ...new Set([
+    ...[branchIssue(pr.branch)].filter((n) => n !== null),
+    ...pr.closingIssues.map((issue) => issue.number),
+  ]),
+];
+
+/** An agent is still on one of the PR's issues. */
+const forIssueInProgress = (pr: OpenPullRequest, inProgress: Set<number>) =>
+  prIssues(pr).some((n) => inProgress.has(n)) ||
+  pr.closingIssues.some((issue) => issue.labels.includes("in-progress"));
+
 /** One repo's items, everything since `since`. */
 export function repoItems(
-  repo: Repo,
+  repo: ItemRepo,
   activity: RepoActivity,
   since: Date,
 ): UpdateItem[] {
@@ -156,17 +174,12 @@ export function repoItems(
       items.push({ ...linked, kind: "decisions", decisions });
       continue;
     }
-    if (waitsForOwner(pr, activity.viewer)) {
+    if (waitsForOwner(pr, activity.viewer, inProgress)) {
       items.push({ ...linked, kind: "review" });
       continue;
     }
-    const issues = [
-      branchIssue(pr.branch),
-      ...pr.closingIssues.map((issue) => issue.number),
-    ];
     // An agent PR for an issue already in flight is the same work: say it once.
-    const covered = issues.some((n) => n !== null && inProgress.has(n));
-    if (isAgentPr(pr) && !covered) {
+    if (isAgentPr(pr) && !prIssues(pr).some((n) => inProgress.has(n))) {
       items.push({ ...linked, kind: "agent-pr" });
     }
   }
@@ -203,7 +216,7 @@ export function repoItems(
  * an issue or PR already in flight is that item; the same label is said once.
  */
 export function herdrItems(
-  agents: { agent: HerdrAgent; repo: Repo }[],
+  agents: { agent: HerdrAgent; repo: ItemRepo }[],
   githubItems: UpdateItem[],
 ): UpdateItem[] {
   const items: UpdateItem[] = [];

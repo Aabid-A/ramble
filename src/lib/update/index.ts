@@ -76,7 +76,7 @@ export async function gatherUpdate(deps: Deps = {}): Promise<Update> {
             since,
           );
           return repoItems(
-            { repo: repo.name, fullName: repo.fullName },
+            { repoName: repo.name, fullName: repo.fullName },
             activity,
             since,
           );
@@ -100,7 +100,7 @@ export async function gatherUpdate(deps: Deps = {}): Promise<Update> {
     const name = repoOfCwd(agent.cwd, names);
     const repo = repos.find((r) => r.name === name);
     return repo
-      ? [{ agent, repo: { repo: repo.name, fullName: repo.fullName } }]
+      ? [{ agent, repo: { repoName: repo.name, fullName: repo.fullName } }]
       : [];
   });
 

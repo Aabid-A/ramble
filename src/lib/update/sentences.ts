@@ -13,25 +13,25 @@ const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 function itemSentence(item: UpdateItem): string {
   switch (item.kind) {
     case "review":
-      return `${item.repo}: PR ${item.number}, '${item.title}', is waiting for your review.`;
+      return `${item.repoName}: PR ${item.number}, '${item.title}', is waiting for your review.`;
     case "needs-human":
-      return `${item.repo}: issue ${item.number}, '${item.title}', needs you.`;
+      return `${item.repoName}: issue ${item.number}, '${item.title}', needs you.`;
     case "decisions":
-      return `${item.repo}: plan PR ${item.number} has ${item.decisions} ${plural(item.decisions, "decision", "decisions")} for you.`;
+      return `${item.repoName}: plan PR ${item.number} has ${item.decisions} ${plural(item.decisions, "decision", "decisions")} for you.`;
     case "ci-failing":
-      return `${item.repo}: CI is failing on ${item.branch}.`;
+      return `${item.repoName}: CI is failing on ${item.branch}.`;
     case "herdr-blocked":
-      return `${item.repo}: a Herdr agent is blocked on '${item.where}'.`;
+      return `${item.repoName}: a Herdr agent is blocked on '${item.where}'.`;
     case "in-progress":
-      return `${item.repo}: an agent is working on issue ${item.number}, '${item.title}'.`;
+      return `${item.repoName}: an agent is working on issue ${item.number}, '${item.title}'.`;
     case "agent-pr":
-      return `${item.repo}: an agent is working on PR ${item.number}, '${item.title}'.`;
+      return `${item.repoName}: an agent is working on PR ${item.number}, '${item.title}'.`;
     case "herdr-working":
-      return `${item.repo}: a Herdr agent is working on '${item.where}'.`;
+      return `${item.repoName}: a Herdr agent is working on '${item.where}'.`;
     case "merged":
-      return `${item.repo}: merged '${item.title}'.`;
+      return `${item.repoName}: merged '${item.title}'.`;
     case "closed":
-      return `${item.repo}: closed '${item.title}'.`;
+      return `${item.repoName}: closed '${item.title}'.`;
   }
 }
 
