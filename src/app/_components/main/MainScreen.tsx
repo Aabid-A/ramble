@@ -96,6 +96,8 @@ export function MainScreen() {
   /** The update sentence playing, or to resume from. */
   const pos = useRef(0);
   const inUpdate = useRef(false);
+  /** Set by Esc: whatever is still in flight must not speak or listen. A new action clears it. */
+  const halted = useRef(false);
   const returnFocus = useRef<HTMLElement | null>(null);
   const startButton = useRef<HTMLButtonElement>(null);
   const keys = useRef<{
@@ -134,12 +136,17 @@ export function MainScreen() {
 
   /** Speaks one sentence; true once spoken, false if stopped or it failed. */
   const say = async (text: string): Promise<boolean> => {
+    if (halted.current) {
+      idle();
+      return false;
+    }
     setDisplay(text);
     setLabel("");
     setPhase("speaking");
     try {
       return await speaker().say(text);
     } catch (e) {
+      answer.current = null; // a read-back nobody heard can't be answered
       fail(e);
       return false;
     }
@@ -156,6 +163,7 @@ export function MainScreen() {
   };
 
   const listen = async (next: Purpose) => {
+    if (halted.current) return idle();
     answer.current = null;
     purpose.current = next;
     setPurposeKind(next.kind);
@@ -398,6 +406,7 @@ export function MainScreen() {
   // Controls
 
   const remember = () => {
+    halted.current = false;
     const active = document.activeElement;
     returnFocus.current =
       active instanceof HTMLElement && active !== document.body
@@ -424,6 +433,8 @@ export function MainScreen() {
     if (now === "working" || now === "listening") return;
     if (inUpdate.current && now === "speaking") return stop();
     remember();
+    answer.current = null;
+    speaker().stop();
     void playUpdate(pos.current);
   };
 
@@ -434,7 +445,8 @@ export function MainScreen() {
     recording.current = null;
     answer.current = null;
     setInUpdate(false);
-    if (phaseRef.current !== "working") idle();
+    halted.current = true;
+    idle();
   };
 
   const fileDrafts = () => {
@@ -483,17 +495,31 @@ export function MainScreen() {
       if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
       const t = e.target as HTMLElement | null;
       const typing = t?.closest("input, textarea, [contenteditable]");
-      const control = t?.closest("button, a, summary, [role=button]");
       if (typing) return;
       if (e.key === "Escape") return keys.current?.stop();
-      if (e.key === " " && !control) {
+      if (e.key === " ") {
+        // Space always talks, even on a focused button (Enter still presses it)
         e.preventDefault();
         return keys.current?.talk();
       }
       if (e.key === "u" || e.key === "U") keys.current?.play();
     };
+    // a button would otherwise click itself on Space's keyup
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (
+        e.key === " " &&
+        !(e.target as HTMLElement | null)?.closest(
+          "input, textarea, [contenteditable]",
+        )
+      )
+        e.preventDefault();
+    };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKeyUp);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKeyUp);
+    };
   }, []);
 
   // Focus comes back to where the owner acted once an exchange ends.
