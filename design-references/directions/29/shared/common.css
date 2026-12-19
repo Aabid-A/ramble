@@ -37,7 +37,7 @@ body.scroll #ui { position: relative; inset: auto; }
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); vertical-align: 1px; margin-right: 8px; box-shadow: 0 0 12px var(--accent); }
 .bar { display: inline-block; position: relative; height: 2px; background: var(--hair); vertical-align: middle; }
 .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink-60); }
-.bar.hot i { background: var(--accent); box-shadow: 0 0 8px rgb(232 134 84 / 0.7); }
+.bar.hot i { background: var(--ink); }
 .abs { position: absolute; }
 .row { display: flex; align-items: center; }
 .ht { border-top: 1px solid var(--hair); } .hb { border-bottom: 1px solid var(--hair); }
@@ -45,5 +45,6 @@ body.scroll #ui { position: relative; inset: auto; }
 .tag { position: absolute; width: max-content; max-width: 260px; text-shadow: 0 2px 18px rgb(0 0 0 / 0.6); }
 .tag p { margin: 4px 0 6px; font-size: 14px; line-height: 1.45; color: var(--ink-80); }
 .scores { display: grid; grid-template-columns: auto auto auto; gap: 3px 10px; align-items: center; }
-.focus { color: var(--ink); border: 1px solid rgb(244 241 234 / 0.32); padding: 2px 6px; border-radius: 999px; }
+.vsep { display: inline-block; width: 1px; height: 14px; background: var(--hair); margin: 0 14px; vertical-align: -2px; }
+.mark { display: inline-block; width: 12px; height: 1px; background: var(--ink); margin-right: 8px; vertical-align: 4px; }
 svg text { font-family: var(--mono); font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; fill: var(--ink-60); }

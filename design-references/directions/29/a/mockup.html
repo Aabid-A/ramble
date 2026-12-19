@@ -63,48 +63,43 @@ function orbitMorph(parts, ring, view, ph, t, L) {
   return { pts: out, heads };
 }
 
-function stageRows(active) {
-  return DATA.stages.map(([name, time], k) => {
-    const cls = k < active ? "i80" : k === active ? "acc" : "i40";
-    return `<div class="row hb" style="height:40px;justify-content:space-between"><span class="mono ${cls}">${k === active ? '<span class="dot"></span>' : ""}${name}</span><span class="mono i40">${k <= active ? time : ""}</span></div>`;
-  }).join("");
-}
-
 function layoutA(state, ph) {
   const top = MOBILE ? 48 : 56, foot = MOBILE ? 44 : 56;
+  const countH = MOBILE ? 56 : 0, row = MOBILE ? top + countH : top;
   const railOpen = state === "split" && !MOBILE;
   const railW = MOBILE ? 0 : railOpen ? 264 : 48;
   const review = state === "review";
   const panelW = review && !MOBILE ? 520 : 0;
   let html = "";
 
-  // header: the mark, the count line, the stats line
+  // header: the mark and the count line (on phones the stats line, with the count line below it in every state)
   html += MOBILE
-    ? `<header class="abs row hb" style="left:0;right:0;top:0;height:${top}px;padding:0 16px;justify-content:space-between"><span class="mono l">Ramble</span><span class="mono i60">${DATA.stats}</span></header>`
-    : `<header class="abs row hb" style="left:0;right:0;top:0;height:${top}px;padding:0 32px;gap:28px"><span class="mono l">Ramble</span><span class="mono i60">${DATA.count}</span><span style="flex:1"></span><span class="mono i60">${DATA.stats}</span></header>`;
+    ? `<header class="abs row hb" style="left:0;right:0;top:0;height:${top}px;padding:0 16px;justify-content:space-between"><span class="mono l">Ramble</span><span class="mono i60">${DATA.statsShort}</span></header>
+       <div class="abs mono i60 hb" style="left:0;right:0;top:${top}px;height:${countH}px;padding:11px 16px 0">${DATA.count}</div>`
+    : `<header class="abs row hb" style="left:0;right:0;top:0;height:${top}px;padding:0 32px;gap:28px"><span class="mono l">Ramble</span><span class="mono i60">${DATA.count}</span><span style="flex:1"></span><span class="mono i40">Space talk · U update · Esc stop</span></header>`;
 
   // stage panel: rail on desktop, a row under the header on phones
   if (MOBILE) {
-    html += `<div class="abs row hb" style="left:0;right:0;top:${top}px;height:40px;padding:0 16px;justify-content:space-between"><span class="mono i60">Stages ›</span>${state === "split" ? '<span class="mono acc"><span class="dot"></span>Matching repos · 4/5</span>' : '<span class="mono i40">Last ramble 6.2s</span>'}</div>`;
+    html += `<div class="abs row hb" style="left:0;right:0;top:${row}px;height:40px;padding:0 16px;justify-content:space-between"><span class="mono i60">Stages ›</span>${state === "split" ? '<span class="mono i100"><span class="mark"></span>Repo matching · 4 of 7</span>' : '<span class="mono i40">Last ramble 6.2s</span>'}</div>`;
   } else if (railOpen) {
     html += `<aside class="abs hr" style="left:0;top:${top}px;bottom:${foot}px;width:${railW}px;padding:20px 24px">
       <div class="row" style="justify-content:space-between;height:28px"><span class="mono">Stages</span><span class="mono i40">‹</span></div>
       <div class="mono i40" style="margin:2px 0 14px">Last ramble · 00:23</div>
-      <div class="ht">${stageRows(3)}</div>
+      <div class="ht">${DATA.stages.map((st, k) => stageRow(st, k, 3)).join("")}</div>
       <div style="margin-top:14px"><span class="mono i60" style="text-decoration:underline;text-underline-offset:4px">How it works →</span></div></aside>`;
   } else {
     html += `<aside class="abs hr" style="left:0;top:${top}px;bottom:${foot}px;width:${railW}px"><div class="mono i60" style="writing-mode:vertical-rl;margin:20px 0 0 15px">Stages ›</div></aside>`;
   }
 
-  // footer: the repo strip
+  // footer: the repo strip, and on desktop the stats line
   html += MOBILE
-    ? `<footer class="abs row ht" style="left:0;right:0;bottom:0;height:${foot}px;padding:0 16px;gap:10px;white-space:nowrap;overflow:hidden"><span class="mono">${repoStrip(3)}</span></footer>`
-    : `<footer class="abs row ht" style="left:0;right:0;bottom:0;height:${foot}px;padding:0 32px;gap:18px;white-space:nowrap"><span class="mono i40">Watching 14</span><span class="mono">${repoStrip(7)}</span><span style="flex:1"></span><span class="mono i40">Space talk · U update · Esc stop</span></footer>`;
+    ? `<footer class="abs row ht" style="left:0;right:0;bottom:0;height:${foot}px;padding:0 16px;white-space:nowrap;overflow:hidden"><span class="mono">${repoStrip(2, true)}</span></footer>`
+    : `<footer class="abs row ht" style="left:0;right:0;bottom:0;height:${foot}px;padding:0 32px;gap:18px;white-space:nowrap"><span class="mono">${repoStrip(4)}</span><span style="flex:1"></span><span class="mono i60">${DATA.stats}</span></footer>`;
 
   // where the voice visual sits
   let vis;
   if (MOBILE) {
-    vis = review ? { cx: W / 2, cy: 160, S: 62 } : state === "split" ? { cx: W / 2, cy: 236, S: 78 } : { cx: W / 2, cy: 330, S: 104 };
+    vis = review ? { cx: W / 2, cy: 212, S: 56 } : state === "split" ? { cx: W / 2, cy: 270, S: 72 } : { cx: W / 2, cy: 350, S: 100 };
   } else {
     const left = railW, right = W - panelW;
     vis = { cx: (left + right) / 2 + (railOpen ? 30 : 0), cy: review ? 400 : 360, S: review ? 135 : railOpen ? 150 : 178 };
@@ -113,16 +108,16 @@ function layoutA(state, ph) {
   // the bottom-left block: state, display line, actions
   const bl = MOBILE ? `left:16px;right:16px;bottom:${foot + 20}px` : `left:${railW + 48}px;bottom:${foot + 44}px`;
   if (state === "idle") {
-    html += `<div class="abs" style="${bl}">${MOBILE ? `<div class="mono i60" style="margin-bottom:16px">${DATA.count}</div>` : ""}
+    html += `<div class="abs" style="${bl}">
       <div class="row" style="gap:12px"><button class="pill solid">Start a ramble${MOBILE ? "" : " <kbd>Space</kbd>"}</button><button class="pill">Play update${MOBILE ? "" : " <kbd>U</kbd>"}</button></div></div>`;
   } else if (state === "listening") {
-    html += `<div class="abs" style="${bl}"><div class="mono acc" style="margin-bottom:14px"><span class="dot"></span>Heard · 00:14</div>
+    html += `<div class="abs" style="${bl}"><div class="mono acc" style="margin-bottom:14px"><span class="dot"></span>00:14</div>
       <h1 class="display" style="font-size:${MOBILE ? 48 : 96}px">Listening</h1>
       <p class="read i60" style="margin:16px 0 22px;${MOBILE ? "font-size:16px" : ""}">…${DATA.transcript}</p>
       <button class="pill solid">Stop and draft${MOBILE ? "" : " <kbd>Space</kbd>"}</button></div>`;
   } else if (state === "split" || state === "motion") {
     const label = state === "split" ? "Matching repos" : ph.label;
-    html += `<div class="abs" style="${bl}"><div class="mono i60" style="margin-bottom:12px">${state === "split" ? "Stage 4 of 5 · 3 segments" : "&nbsp;"}</div>
+    html += `<div class="abs" style="${bl}"><div class="mono i60" style="margin-bottom:12px">${state === "split" ? "Stage 4 of 7 · 3 segments" : "&nbsp;"}</div>
       <h1 class="display" style="font-size:${MOBILE ? 44 : 72}px">${label}</h1></div>`;
   }
 
@@ -137,13 +132,12 @@ function layoutA(state, ph) {
     const head = `<div class="mono i60">Ready to file</div>
       <h2 class="display" style="font-size:${MOBILE ? 44 : 56}px;margin:10px 0 10px">3 drafts</h2>
       <p style="margin:0 0 18px;color:var(--ink-60);font-size:16px">“${DATA.readback}”</p>`;
-    const footer = `<div class="row ht" style="gap:16px;padding-top:16px"><button class="pill solid">File drafts</button><span class="mono i40">${MOBILE ? "Reads back, waits for yes" : "Reads them back, waits for yes"}</span></div>`;
+    const footer = `<div class="row ht" style="gap:16px;padding-top:16px"><button class="pill solid">File drafts</button>${MOBILE ? "" : '<span class="mono i40">Reads them back, then waits for your yes</span>'}</div>`;
     html += MOBILE
-      ? `<section class="abs ht" style="left:0;right:0;top:250px;bottom:0;padding:20px 16px 0;background:var(--bg)">${head}${cards}</section>
+      ? `<section class="abs ht" style="left:0;right:0;top:${row + 168}px;bottom:0;padding:20px 16px 0;background:var(--bg)">${head}${cards}</section>
          <div class="abs" style="left:0;right:0;bottom:0;padding:0 16px 16px;background:var(--bg)">${footer}</div>`
       : `<section class="abs hl" style="right:0;top:${top}px;bottom:${foot}px;width:${panelW}px;padding:28px 40px 24px;display:flex;flex-direction:column">
          ${head}<div style="flex:1">${cards}</div>${footer}</section>`;
-    html += `<div class="abs mono i40" style="left:${MOBILE ? 16 : railW + 48}px;${MOBILE ? "top:212px" : `bottom:${foot + 44}px`}">Speaking</div>`;
   } else if (state === "motion") {
     // where the drafts form during the motion frames: three small card outlines to the right of the ring
     nodes = [0, 1, 2].map((k) => ({ x: vis.cx + vis.S * 1.95, y: vis.cy - 120 + k * 84, w: 120, h: 64 }));
@@ -156,18 +150,20 @@ function holoTags(heads, ph, L) {
   const op = sm((ph.m - 0.6) / 0.3) * (1 - sm(ph.c * 1.5));
   if (MOBILE) {
     const rows = DATA.segments.map((s, k) => `<div class="ht" style="padding:8px 0"><div class="row" style="gap:10px;align-items:baseline">
-      <span class="mono acc">${k + 1}</span><span style="font-size:14px;line-height:1.45;color:var(--ink-80)">${s.text}</span></div>
+      <span class="mono i100">${k + 1}</span><span style="font-size:14px;line-height:1.45;color:var(--ink-80)">${s.text}</span></div>
       <div class="row" style="gap:10px;margin:6px 0 0 18px"><span class="mono">${s.scores[0][0]}</span>${bar(s.scores[0][1], 90, true)}<span class="mono i80">${s.scores[0][1].toFixed(2)}</span></div></div>`).join("");
-    const marks = heads.map((h, k) => `<span class="abs mono acc" style="left:${h[0] + 6}px;top:${h[1] - 18}px">${k + 1}</span>`).join("");
-    return `${marks}<div class="abs" style="left:16px;right:16px;top:350px;opacity:${op}">${rows}</div>`;
+    const marks = heads.map((h, k) => `<span class="abs mono i100" style="left:${h[0] + 6}px;top:${h[1] - 18}px">${k + 1}</span>`).join("");
+    return `${marks}<div class="abs" style="left:16px;right:16px;top:390px;opacity:${op}">${rows}</div>`;
   }
   return heads.map((h, k) => {
     const s = DATA.segments[k], right = h[0] > L.vis.cx;
-    const style = right ? `left:${h[0] + 22}px` : `left:${h[0] - 22}px;transform:translate(-100%,-50%)`;
+    // segment 3's strand trails down and right from its head, so its tag sits above the head instead
+    const above = k === 2;
+    const style = above ? `left:${h[0] + 22}px;transform:translateY(-100%);margin-top:-12px` : right ? `left:${h[0] + 22}px` : `left:${h[0] - 22}px;transform:translate(-100%,-50%)`;
     const line = right ? `left:${h[0] + 4}px` : `left:${h[0] - 18}px`;
     return `<span class="abs" style="${line};top:${h[1]}px;width:14px;height:1px;background:var(--ink-40);opacity:${op}"></span>
-      <div class="tag" style="${style};top:${h[1]}px;${right ? "transform:translateY(-50%);" : ""}opacity:${op}">
-      <div class="mono acc">Segment ${k + 1}</div><p>${s.text}</p>${scoreGrid(s.scores)}</div>`;
+      <div class="tag" style="${right && !above ? "transform:translateY(-50%);" : ""}${style};top:${h[1]}px;opacity:${op}">
+      <div class="mono i100">Segment ${k + 1}</div><p>${s.text}</p>${scoreGrid(s.scores)}</div>`;
   }).join("");
 }
 
@@ -195,35 +191,22 @@ function main() {
 }
 
 // How it works, option A: stage list on the left, an abstract flow diagram, then the worked table
+// the flow as five steps on one hairline: no boxes, the text wraps instead of being cut
 function flowA() {
-  const boxes = ["Segment words", "Sound-alike codes", "Compare", "Sum per repo", "Clear winner?"];
-  const st = 'fill="none" stroke="rgb(244 241 234 / 0.28)" stroke-width="1"';
-  if (MOBILE) {
-    const w = W - 32;
-    let s = `<svg width="${w}" height="420" viewBox="0 0 ${w} 420">`;
-    boxes.forEach((b, k) => {
-      const y = k * 76;
-      s += `<rect x="0.5" y="${y + 0.5}" width="${w - 1}" height="44" ${st}/><text x="14" y="${y + 27}" style="fill:var(--ink)">${b}</text>`;
-      if (k < 4) s += `<line x1="${w / 2}" y1="${y + 45}" x2="${w / 2}" y2="${y + 75}" ${st}/>`;
-      if (k === 2) s += `<text x="${w - 14}" y="${y + 27}" text-anchor="end">← each repo’s words</text>`;
-    });
-    s += `<text x="0" y="400">Yes: pick it · No: drafting decides</text></svg>`;
-    return s;
-  }
-  const bw = 160, gap = 24, y = 92;
-  let s = `<svg width="900" height="240" viewBox="0 0 900 240">`;
-  boxes.forEach((b, k) => {
-    const x = k * (bw + gap);
-    s += `<rect x="${x + 0.5}" y="${y + 0.5}" width="${bw}" height="56" ${st}/><text x="${x + 14}" y="${y + 33}" style="fill:var(--ink)">${b}</text>`;
-    if (k < 4) s += `<line x1="${x + bw + 1}" y1="${y + 28}" x2="${x + bw + gap}" y2="${y + 28}" ${st}/><path d="M${x + bw + gap - 6} ${y + 24} l6 4 l-6 4" ${st}/>`;
-  });
-  const cx = 2 * (bw + gap) - 30, cw = bw + 60;
-  s += `<rect x="${cx + 0.5}" y="0.5" width="${cw}" height="56" ${st} stroke-dasharray="3 3"/><text x="${cx + 14}" y="24">Each repo’s words</text><text x="${cx + 14}" y="42" style="fill:var(--ink-40)">Name, glossary, nicknames</text>`;
-  s += `<line x1="${cx + cw / 2}" y1="57" x2="${cx + cw / 2}" y2="${y}" ${st}/>`;
-  const lx = 4 * (bw + gap) + 14;
-  s += `<path d="M${lx} ${y + 57} V${y + 126} M${lx} ${y + 94} h12 M${lx} ${y + 126} h12" ${st}/>`;
-  s += `<text x="${lx + 20}" y="${y + 98}" style="fill:var(--ink)">Yes: pick it</text><text x="${lx + 20}" y="${y + 130}">No: drafting decides</text></svg>`;
-  return s;
+  const steps = [
+    ["Segment words", "hand thing, cursor, pinch, smooth, jumps"],
+    ["Sound-alike codes", "HNT 0NK, KRSR, PNX, SM0, JMPS"],
+    ["Compare", "with each repo’s name, description, README title, glossary and your nicknames"],
+    ["Sum per repo", "airmouse 0.82, radar 0.06, ramble 0.03"],
+    ["Clear winner?", "Yes: pick it. No: the drafting call decides, and Ramble asks if it can’t."],
+  ];
+  const cell = ([label, note], k) => `<div style="${MOBILE ? "padding:12px 0 14px 18px;position:relative" : "padding:16px 20px 0 0"}" class="${MOBILE ? "" : "ht"}">
+    ${MOBILE ? '<span style="position:absolute;left:0;top:18px;width:9px;height:1px;background:var(--ink-40)"></span>' : ""}
+    <div class="mono i40">${k + 1}${MOBILE || k === 4 ? "" : " →"}</div><div class="mono i100" style="margin:6px 0 8px">${label}</div>
+    <div style="font-size:14px;line-height:1.5;color:var(--ink-60)">${note}</div></div>`;
+  return MOBILE
+    ? `<div class="hl">${steps.map(cell).join("")}</div>`
+    : `<div style="display:grid;grid-template-columns:repeat(5,1fr);column-gap:0">${steps.map(cell).join("")}</div>`;
 }
 
 function tableA() {
@@ -246,9 +229,6 @@ function tableA() {
 function howA() {
   document.body.classList.add("scroll");
   document.getElementById("c").remove();
-  const list = HOW.stages.map((n, k) => `<div class="row hb" style="height:44px;gap:12px"><span class="mono i40">${k + 1}</span><span class="mono ${k === 3 ? "i100" : "i60"}">${n}</span></div>`).join("");
-  const header = `<header class="row hb" style="height:${MOBILE ? 48 : 56}px;padding:0 ${MOBILE ? 16 : 32}px;gap:24px"><span class="mono l">← Back to Ramble</span><span style="flex:1"></span><span class="mono i40">${MOBILE ? "" : "How it works · Esc to go back"}</span></header>`;
-  const tabs = MOBILE ? `<div class="row hb" style="gap:20px;overflow:hidden;white-space:nowrap;height:44px;padding:0 16px">${HOW.stages.map((n, k) => `<span class="mono ${k === 3 ? "i100" : "i40"}" ${k === 3 ? 'style="text-decoration:underline;text-underline-offset:6px"' : ""}>${n}</span>`).slice(2).join("")}</div>` : "";
   const segTabs = `<div class="row" style="gap:18px;margin:0 0 6px"><span class="mono i100" style="text-decoration:underline;text-underline-offset:6px">Segment 1</span><span class="mono i40">Segment 2</span><span class="mono i40">Segment 3</span></div>`;
   const main = `<main style="padding:${MOBILE ? "28px 16px 48px" : "48px 0 64px 64px"};max-width:${MOBILE ? "none" : "964px"}">
     <div class="mono i60">Stage 4 of 7</div>
@@ -260,8 +240,8 @@ function howA() {
     ${segTabs}${tableA()}
     <div class="mono i80" style="margin-top:18px">${HOW.verdict}</div>
     <div class="mono i40" style="margin-top:8px">Top 3 of 14 repos · <span style="text-decoration:underline;text-underline-offset:4px">Show all</span></div></main>`;
-  document.getElementById("ui").innerHTML = MOBILE ? header + tabs + main
-    : header + `<div class="row" style="align-items:flex-start"><aside class="hr" style="width:264px;padding:28px 24px;align-self:stretch;min-height:calc(100vh - 56px)"><div class="mono i40" style="margin-bottom:10px">Stages</div><div class="ht">${list}</div></aside>${main}</div>`;
+  document.getElementById("ui").innerHTML = howHeader() + (MOBILE ? howStageList() + main
+    : `<div class="row" style="align-items:flex-start">${howStageList()}${main}</div>`);
   grain();
 }
 

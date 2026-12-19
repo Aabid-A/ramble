@@ -25,8 +25,10 @@ function rng(seed) {
 
 // the same ramble in both options
 const DATA = {
-  count: "Since 07:40 yesterday: 3 need you, 2 in flight, 7 done",
-  stats: "Right repo 96% · 41 rambles",
+  count: "Since 07:40 yesterday: 3 need you, 2 in flight, 7 done.",
+  // the five PRODUCT.md goal numbers; phones show the two accuracy goals (a decision for the owner)
+  stats: "Right repo 96% · Right draft 88% · Catch up 3.1s · To drafts 6.2s · Tokens 1,140",
+  statsShort: "Right repo 96% · Right draft 88%",
   repos: ["airmouse", "radar", "ramble", "minaara-landing", "portfolio-website", "cv", "herdr-mods", "dotfiles"],
   focus: ["airmouse", "radar"],
   transcript: "so the hand thing, the cursor jumps when I pinch, it should smooth it out. Oh and also for air mouse add a calibration",
@@ -41,12 +43,15 @@ const DATA = {
     { n: 3, repo: "radar", kind: "Comment on #12", title: "Slow the sweep down", body: "The sweep is too fast to follow. Wanted: a slower sweep, about half the current speed." },
   ],
   readback: "3 drafts: 2 for airmouse, 1 for radar. File them?",
+  // the GLOSSARY's stages, in order; the mid-split stills stand at repo matching
   stages: [
-    ["Transcribing", "1.9s", "42 words"],
+    ["Transcription", "1.9s", "42 words"],
     ["Cleaning", "12ms", "9 fillers cut"],
     ["Splitting", "4ms", "3 segments"],
-    ["Matching repos", "…", "scoring"],
+    ["Repo matching", "…", ""],
+    ["Issue matching", "", ""],
     ["Drafting", "", ""],
+    ["Speech", "", ""],
   ],
 };
 
@@ -61,7 +66,7 @@ function phase(state, p) {
   const heat = p < 1 ? 1 : p < 4.6 ? lerp(1, 0.8, sm((p - 1) / 0.6)) : lerp(0.8, 0.45, sm((p - 4.6) / 1.2));
   const m = sm((p - 1.5) / 1.1) * (1 - sm((p - 4.7) / 1.1));
   const c = sm((p - 3.6) / 0.9) * (1 - sm((p - 4.7) / 0.9));
-  const label = p < 1 ? "Listening" : p < 1.6 ? "Transcribing" : p < 2.1 ? "Cleaning" : p < 2.6 ? "Splitting"
+  const label = p < 1 ? "Listening" : p < 1.6 ? "Transcribing" : p < 2.6 ? "Splitting"
     : p < 3.6 ? "Matching repos" : p < 4.6 ? "Drafting" : "Ready to file";
   return { amp, heat, m, c, label, p };
 }
@@ -153,10 +158,12 @@ function ringScreen(parts, view, ph, t) {
 const bar = (v, w, hot) => `<span class="bar${hot ? " hot" : ""}" style="width:${w}px"><i style="width:${Math.round(v * w)}px"></i></span>`;
 const scoreGrid = (scores, w = 72) => `<div class="scores">${scores.map(([r, v], k) =>
   `<span class="mono ${k ? "i40" : "i100"}">${r}</span>${bar(v, w, k === 0)}<span class="mono ${k ? "i40" : "i80"}">${v.toFixed(2)}</span>`).join("")}</div>`;
-const repoStrip = (max) => {
-  const shown = DATA.repos.slice(0, max);
-  return shown.map((r) => DATA.focus.includes(r) ? `<span class="focus">${r}</span>` : `<span class="i40">${r}</span>`).join("&nbsp;&nbsp; ")
-    + `&nbsp;&nbsp; <span class="i40">+${14 - max}</span>`;
+// watched repos as plain text: focused ones in full ink, the rest muted, groups split by hairlines
+const repoStrip = (max, compact) => {
+  const sep = '<span class="vsep"></span>';
+  const focus = DATA.focus.map((r) => `<span class="i100">${r}</span>`).join("&nbsp;&nbsp;");
+  const rest = DATA.repos.filter((r) => !DATA.focus.includes(r)).slice(0, max - DATA.focus.length).map((r) => `<span class="i40">${r}</span>`).join("&nbsp;&nbsp;");
+  return `${compact ? "" : `<span class="i40">Watching 14</span>${sep}`}<span class="i40">Focus</span>&nbsp;&nbsp;${focus}${sep}${rest}${rest ? "&nbsp;&nbsp;" : ""}<span class="i40">+${14 - max}</span>`;
 };
 
 // How it works, shared content
@@ -178,3 +185,20 @@ const fmt = (v) => (v ? v.toFixed(2) : "–");
 
 // the page's layers: particles, the type over them, then the grain
 document.body.insertAdjacentHTML("afterbegin", '<canvas id="c"></canvas><div id="ui"></div><div id="grain"></div>');
+
+// one stage row: done in 80% ink, the current one in full ink behind a hairline mark, the rest muted
+function stageRow([name, time], k, active, h = 40) {
+  const cls = k < active ? "i80" : k === active ? "i100" : "i40";
+  return `<div class="row hb" style="height:${h}px;justify-content:space-between"><span class="mono ${cls}">${k === active ? '<span class="mark"></span>' : ""}${name}</span><span class="mono i40">${k <= active ? time : ""}</span></div>`;
+}
+
+// How it works: the header and the stage list (a column on desktop, stacked above the content on phones)
+function howHeader() {
+  return `<header class="row hb" style="height:${MOBILE ? 48 : 56}px;padding:0 ${MOBILE ? 16 : 32}px;gap:24px"><span class="mono l">← Back to Ramble</span><span style="flex:1"></span><span class="mono i40">${MOBILE ? "Esc" : "How it works · Esc to go back"}</span></header>`;
+}
+function howStageList() {
+  const rows = HOW.stages.map((n, k) => `<div class="row hb" style="height:${MOBILE ? 40 : 44}px;gap:12px"><span class="mono i40">${k + 1}</span><span class="mono ${k === 3 ? "i100" : "i60"}">${k === 3 ? '<span class="mark"></span>' : ""}${n}</span></div>`).join("");
+  return MOBILE
+    ? `<nav class="hb" style="padding:16px 16px 8px"><div class="mono i40" style="margin-bottom:8px">Stages</div><div class="ht">${rows}</div></nav>`
+    : `<aside class="hr" style="flex:0 0 264px;padding:28px 24px;align-self:stretch;min-height:calc(100vh - 56px)"><div class="mono i40" style="margin-bottom:10px">Stages</div><div class="ht">${rows}</div></aside>`;
+}
