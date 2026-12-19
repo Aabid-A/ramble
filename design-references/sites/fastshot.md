@@ -37,8 +37,10 @@ against a 1560x1008 frame and warns about the usual layout mistakes.
 - Accent: orange gradient `#FBBC94` → `#F49D70` → `#E88654`.
 
 ## Your take
-- Like:
-- Skip:
+
+Confirmed by the owner for Ramble on 2026-12-19.
+- Like: nothing here.
+- Skip: all of it, for Ramble.
 
 ## Screenshot
 <!-- img/fastshot.png -->

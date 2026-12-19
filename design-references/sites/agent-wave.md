@@ -41,9 +41,10 @@ with a film-grain overlay on top.
 - Scale: h1 48px at 1440, 64 at 1600, 76 at 1920, 36 on phones.
 
 ## Your take
-<!-- Yours to fill in: what you like, what you'd skip. This steers every build. -->
-- Like:
-- Skip:
+
+Confirmed by the owner for Ramble on 2026-12-19.
+- Like: film grain as the one ambient loop; masked line rise for display lines.
+- Skip: metal pill nav, liquid-glass buttons, the stats row, the serif italic accent, and the 2.5s entrance.
 
 ## Screenshot
 <!-- img/agent-wave.png -->

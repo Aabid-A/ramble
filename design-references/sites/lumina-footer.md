@@ -35,8 +35,10 @@ on the right, and a bottom bar with credits and social icons.
 - Shape: `rounded-3xl`, padding 6/10.
 
 ## Your take
-- Like:
-- Skip:
+
+Confirmed by the owner for Ramble on 2026-12-19.
+- Like: nothing here.
+- Skip: all of it, for Ramble.
 
 ## Screenshot
 <!-- img/lumina-footer.png -->
