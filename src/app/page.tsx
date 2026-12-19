@@ -6,7 +6,7 @@ export default function Home() {
       <p className="label">Runs on localhost</p>
       <div className="home-title">
         <h1 className="display">
-          <span className="line">
+          <span className="rise-line">
             <span>{appName}</span>
           </span>
         </h1>

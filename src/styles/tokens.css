@@ -23,6 +23,7 @@
   --text-display: clamp(44px, 6vw + 22px, 96px);   /* one per screen */
   --leading-display: 1; --leading-tight: 1.15; --leading-body: 1.6;
   --tracking-display: -0.02em; --tracking-label: 0.06em;
+  --optical-display: -0.07em;  /* Antonio's side bearing: pulls a display line's first stem onto the column edge */
   --measure: 34em;  /* 60 to 75 characters of Inter; ch is the width of "0", which varies too much between fonts */
 
   /* shape and depth: square corners, pills for buttons, hairlines over boxes */
@@ -49,7 +50,8 @@
   --ink: #f4f1ea;     --ink-muted: #a6a39c; --line: #262524;
   --accent: #e88654;  --on-accent: #0a0a0b;
   --danger: #ff8a80;  --success: #6fd49a;   --warning: #f2c063;
-  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+  --selection: rgb(244 241 234 / 0.24);  /* ink at 24%: selection and focus stay neutral, so orange keeps meaning "heard" */
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce) {

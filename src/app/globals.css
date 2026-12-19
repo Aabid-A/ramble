@@ -1,6 +1,7 @@
 /* Base styles: element defaults, the three type roles and the masked line rise. Values come from
    src/styles/tokens.css only. */
 
+/* html carries the ground too: it paints the first frame and the overscroll area */
 html {
   background: var(--bg);
   color: var(--ink);
@@ -39,8 +40,8 @@ textarea {
 }
 
 ::selection {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--selection);
+  color: var(--ink);
 }
 
 :focus-visible {
@@ -56,6 +57,7 @@ textarea {
   font-size: var(--text-display);
   line-height: var(--leading-display);
   letter-spacing: var(--tracking-display);
+  margin-inline-start: var(--optical-display);
 }
 
 .reading {
@@ -81,13 +83,13 @@ textarea {
 /* masked line rise (from agent-wave): each display line sits in a clipping box and rises into it.
    Under reduced motion the tokens zero the distance and the duration, so the line is simply there. */
 
-.line {
+.rise-line {
   display: block;
   overflow: hidden;
   padding-block: 0.04em 0.1em; /* room for descenders inside the mask */
 }
 
-.line > span {
+.rise-line > span {
   display: block;
   animation: line-rise var(--duration-enter) var(--ease-out) both;
 }
