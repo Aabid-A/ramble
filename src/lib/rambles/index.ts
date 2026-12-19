@@ -17,6 +17,7 @@ import {
   readBack,
   type FilingDraft,
 } from "@/lib/filing";
+import { withDraft, type History, type NewRecord } from "@/lib/history";
 import { runCodeStages, type StageInputs } from "@/lib/pipeline";
 import type { OpenIssues } from "@/lib/pipeline/match-issues";
 import type { Gh } from "@/lib/repos/gh";
@@ -52,7 +53,28 @@ export type Deps = {
   /** Open issues per repo, for issue matching. */
   openIssues: (repos: string[]) => Promise<OpenIssues>;
   clock?: () => number;
+  /** Where each ramble and what the owner did with it is kept; left out, nothing is kept. */
+  history?: Pick<History, "record" | "update">;
 };
+
+/** Never lets a history failure break a ramble: the owner's work comes first. */
+async function keep(task: Promise<unknown> | undefined): Promise<void> {
+  await task?.catch(() => undefined);
+}
+
+function updateDraft(
+  deps: Deps,
+  ramble: Ramble,
+  shown: number,
+  change: Parameters<typeof withDraft>[2],
+): Promise<void> {
+  const id = ramble.historyId;
+  return keep(
+    id
+      ? deps.history?.update(id, (record) => withDraft(record, shown, change))
+      : undefined,
+  );
+}
 
 /** What the route streams, one JSON line each. */
 export type RambleEvent =
@@ -162,11 +184,12 @@ export async function* runRamble(
     };
     return;
   }
+  const transcriptionMs = clock() - started;
   yield {
     type: "transcription",
     audioId: transcription.audioId,
     text: transcription.text,
-    ms: clock() - started,
+    ms: transcriptionMs,
   };
 
   const inputs: StageInputs = {
@@ -205,13 +228,22 @@ export async function* runRamble(
     phase: "failed",
     say: "",
   };
-  yield* draftRamble(ramble, deps, watched);
+  yield* draftRamble(ramble, deps, watched, {
+    audio,
+    transcription: { text: transcription.text, ms: transcriptionMs },
+    stages: Object.values(stages).map((r) => ({
+      stage: r.stage,
+      output: r.output,
+      ms: r.ms,
+    })),
+  });
 }
 
 async function* draftRamble(
   ramble: Ramble,
   deps: Deps,
   watched: WatchedForRamble[],
+  trace?: { audio: Uint8Array } & Pick<NewRecord, "transcription" | "stages">,
 ): AsyncGenerator<RambleEvent> {
   const clock = deps.clock ?? (() => performance.now());
   const started = clock();
@@ -235,10 +267,35 @@ async function* draftRamble(
   const factories = new Set(
     watched.filter((r) => r.factory).map((r) => r.fullName),
   );
-  const next = advance({
+  let next = advance({
     ...ramble,
     drafts: toDraftStates(result.drafts, factories),
   });
+  if (trace && deps.history) {
+    const id = await deps.history
+      .record(
+        {
+          id: ramble.audioId,
+          at: new Date().toISOString(),
+          transcription: trace.transcription,
+          stages: trace.stages,
+          drafting: { ms: clock() - started, tokens: result.tokens },
+          drafts: next.drafts.map((d) => ({
+            title: d.draft.title,
+            pickedRepo: d.draft.repo,
+            repo: d.draft.repo,
+            repoChanged: false,
+            redos: 0,
+            segments: d.draft.segmentIds.length,
+            status: "pending",
+          })),
+          catchUpMs: null,
+        },
+        trace.audio,
+      )
+      .catch(() => null);
+    if (id) next = { ...next, historyId: id };
+  }
   await save(deps, next);
   yield { type: "say", say: next.say, ramble: next };
 }
@@ -327,6 +384,14 @@ async function fileSome(
       : { ...d, error: r.reason };
   });
   const say = filedSay(results);
+  for (const r of results) {
+    if (r.ok) {
+      await updateDraft(deps, ramble, r.n - 1, (d) => ({
+        ...d,
+        status: "filed",
+      }));
+    }
+  }
   if (drafts.every((d) => d.status === "filed")) {
     await deps.transcriber.discard(ramble.audioId);
     await save(deps, null);
@@ -371,6 +436,11 @@ export async function answerRamble(
       return { say, ramble };
     }
     await remember(deps, text, picked);
+    await updateDraft(deps, ramble, open, (d) => ({
+      ...d,
+      repo: picked,
+      repoChanged: true,
+    }));
     const drafts = ramble.drafts.map((d, i) =>
       i === open
         ? { ...d, draft: { ...d.draft, repo: picked, unsure: [] } }
@@ -400,6 +470,15 @@ export async function answerRamble(
     case "cancel":
       return { say: "Okay. Nothing filed. Your drafts are kept.", ramble };
     case "drop": {
+      // Highest first, so each place still counts the drafts before it.
+      for (const n of [...cmd.numbers].sort((a, b) => b - a)) {
+        if (ramble.drafts[n - 1]?.status === "pending") {
+          await updateDraft(deps, ramble, n - 1, (d) => ({
+            ...d,
+            status: "dropped",
+          }));
+        }
+      }
       const drafts = ramble.drafts.filter(
         (_, i) => !cmd.numbers.includes(i + 1),
       );
@@ -435,6 +514,10 @@ export async function answerRamble(
       }
       const drafts = ramble.drafts.slice();
       drafts[index] = { ...target, draft: redone, error: null };
+      await updateDraft(deps, ramble, index, (d) => ({
+        ...d,
+        redos: d.redos + 1,
+      }));
       const next = advance({ ...ramble, drafts });
       await save(deps, next);
       return { say: next.say, ramble: next };

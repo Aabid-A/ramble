@@ -1,4 +1,5 @@
 import { drafter } from "@/lib/drafting";
+import { history } from "@/lib/history";
 import { repoCatalog } from "@/lib/repos";
 import { runGh } from "@/lib/repos/gh";
 import { store } from "@/lib/store";
@@ -40,6 +41,7 @@ const deps = {
   transcriber,
   drafter,
   store,
+  history,
   gh: runGh,
   watched: async () => repoCatalog.watched(await store.readSettings()),
   openIssues,
