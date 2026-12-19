@@ -44,12 +44,8 @@
               "nodes": [
                 {
                   "number": 135,
-                  "labels": {
-                    "nodes": [
-                      {
-                        "name": "needs-review"
-                      }
-                    ]
+                  "repository": {
+                    "nameWithOwner": "Aabid-A/radar"
                   }
                 }
               ]
@@ -70,12 +66,8 @@
               "nodes": [
                 {
                   "number": 137,
-                  "labels": {
-                    "nodes": [
-                      {
-                        "name": "in-progress"
-                      }
-                    ]
+                  "repository": {
+                    "nameWithOwner": "Aabid-A/radar"
                   }
                 }
               ]
@@ -205,7 +197,10 @@
             "closingIssuesReferences": {
               "nodes": [
                 {
-                  "number": 134
+                  "number": 134,
+                  "repository": {
+                    "nameWithOwner": "Aabid-A/radar"
+                  }
                 }
               ]
             }

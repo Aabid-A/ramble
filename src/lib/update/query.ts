@@ -11,14 +11,14 @@ const QUERY = `query ($owner: String!, $name: String!, $since: DateTime!) {
       nodes {
         number title url isDraft headRefName body reviewDecision
         reviewRequests(first: 10) { nodes { requestedReviewer { ... on User { login } } } }
-        closingIssuesReferences(first: 5) { nodes { number labels(first: 20) { nodes { name } } } }
+        closingIssuesReferences(first: 5) { nodes { number repository { nameWithOwner } } }
       }
     }
     openIssues: issues(states: OPEN, labels: ["needs-human", "in-progress"], first: 50, orderBy: { field: CREATED_AT, direction: ASC }) {
       nodes { number title url labels(first: 20) { nodes { name } } }
     }
     mergedPullRequests: pullRequests(states: MERGED, first: 50, orderBy: { field: UPDATED_AT, direction: DESC }) {
-      nodes { number title url mergedAt closingIssuesReferences(first: 5) { nodes { number } } }
+      nodes { number title url mergedAt closingIssuesReferences(first: 5) { nodes { number repository { nameWithOwner } } } }
     }
     closedIssues: issues(states: CLOSED, first: 50, filterBy: { since: $since }, orderBy: { field: UPDATED_AT, direction: DESC }) {
       nodes { number title url closedAt }
@@ -35,7 +35,8 @@ export type OpenPullRequest = Link & {
   changesRequested: boolean;
   /** Logins of the people asked to review. */
   reviewers: string[];
-  closingIssues: { number: number; labels: string[] }[];
+  /** Issues in this repo the PR closes; another repo's issue with the same number isn't this one. */
+  closingIssues: number[];
 };
 
 export type RepoActivity = {
@@ -46,7 +47,7 @@ export type RepoActivity = {
   openPullRequests: OpenPullRequest[];
   /** Open issues labelled `needs-human` or `in-progress`. */
   openIssues: (Link & { labels: string[] })[];
-  /** Newest first; may reach back before the update's start. */
+  /** Newest first; may reach back before the update's start. `closes`: issues in this repo only. */
   mergedPullRequests: (Link & { mergedAt: string; closes: number[] })[];
   closedIssues: (Link & { closedAt: string })[];
 };
@@ -73,13 +74,23 @@ function labelNames(node: Record<string, unknown>): string[] {
   );
 }
 
-function issueNumbers(connection: unknown): number[] {
+/** Closing issues in the repo `fullName` (case aside); other repos' are dropped. */
+function sameRepoIssues(connection: unknown, fullName: string): number[] {
   return nodes(connection).flatMap((issue) =>
-    isRecord(issue) && typeof issue.number === "number" ? [issue.number] : [],
+    isRecord(issue) &&
+    typeof issue.number === "number" &&
+    isRecord(issue.repository) &&
+    typeof issue.repository.nameWithOwner === "string" &&
+    issue.repository.nameWithOwner.toLowerCase() === fullName.toLowerCase()
+      ? [issue.number]
+      : [],
   );
 }
 
-function parseOpenPullRequest(node: unknown): OpenPullRequest | null {
+function parseOpenPullRequest(
+  node: unknown,
+  fullName: string,
+): OpenPullRequest | null {
   if (!isRecord(node)) return null;
   const base = link(node);
   if (!base) return null;
@@ -96,11 +107,7 @@ function parseOpenPullRequest(node: unknown): OpenPullRequest | null {
         ? [request.requestedReviewer.login]
         : [],
     ),
-    closingIssues: nodes(node.closingIssuesReferences).flatMap((issue) =>
-      isRecord(issue) && typeof issue.number === "number"
-        ? [{ number: issue.number, labels: labelNames(issue) }]
-        : [],
-    ),
+    closingIssues: sameRepoIssues(node.closingIssuesReferences, fullName),
   };
 }
 
@@ -117,7 +124,7 @@ function parseDefaultBranch(ref: unknown): RepoActivity["defaultBranch"] {
 }
 
 /** Parses the answer to the update query for one repo. */
-function parseRepoActivity(output: string): RepoActivity {
+function parseRepoActivity(output: string, fullName: string): RepoActivity {
   let raw: unknown;
   try {
     raw = JSON.parse(output);
@@ -137,7 +144,7 @@ function parseRepoActivity(output: string): RepoActivity {
     viewer,
     defaultBranch: parseDefaultBranch(repo.defaultBranchRef),
     openPullRequests: nodes(repo.openPullRequests).flatMap(
-      (node) => parseOpenPullRequest(node) ?? [],
+      (node) => parseOpenPullRequest(node, fullName) ?? [],
     ),
     openIssues: nodes(repo.openIssues).flatMap((node) => {
       const base = isRecord(node) ? link(node) : null;
@@ -152,7 +159,7 @@ function parseRepoActivity(output: string): RepoActivity {
             {
               ...base,
               mergedAt: node.mergedAt,
-              closes: issueNumbers(node.closingIssuesReferences),
+              closes: sameRepoIssues(node.closingIssuesReferences, fullName),
             },
           ]
         : [];
@@ -184,5 +191,5 @@ export async function fetchRepoActivity(
     "-f",
     `since=${since.toISOString()}`,
   ]);
-  return parseRepoActivity(output);
+  return parseRepoActivity(output, `${repo.owner}/${repo.name}`);
 }

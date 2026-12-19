@@ -114,7 +114,10 @@ export async function gatherUpdate(deps: Deps = {}): Promise<Update> {
     ...names.filter((name) => unchecked.includes(name)),
     ...unchecked.filter((name) => !names.includes(name)),
   ];
-  const script = buildScript(items, spokenUnchecked, since, now);
+  const reposChecked = repos.filter(
+    (repo) => !unchecked.includes(repo.name),
+  ).length;
+  const script = buildScript(items, spokenUnchecked, since, now, reposChecked);
   return {
     since: since.toISOString(),
     until: now.toISOString(),

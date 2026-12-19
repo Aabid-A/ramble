@@ -36,7 +36,7 @@ describe("buildScript", () => {
       { ...link(4, "Fix the sweep"), kind: "in-progress" },
       { ...link(3, "Speed"), kind: "merged" },
     ];
-    expect(buildScript(items, [], since, now)).toEqual({
+    expect(buildScript(items, [], since, now, 1)).toEqual({
       countLine: "Since 07:40 yesterday: 1 needs you, 1 in flight, 1 done.",
       sentences: [
         "Since 07:40 yesterday: 1 needs you, 1 in flight, 1 done.",
@@ -59,7 +59,7 @@ describe("buildScript", () => {
       ...link(i + 1, `Merged change number ${i + 1}`),
       kind: "merged" as const,
     }));
-    const script = buildScript(items, [], since, now);
+    const script = buildScript(items, [], since, now, 1);
     expect(script.short).toBe(true);
     expect(script.sentences).toEqual([
       "Since 07:40 yesterday: 0 need you, 0 in flight, 30 done.",
@@ -73,7 +73,7 @@ describe("buildScript", () => {
       ...link(i + 1, `A long issue title that needs the owner ${i}`),
       kind: "needs-human" as const,
     }));
-    const script = buildScript(items, [], since, now);
+    const script = buildScript(items, [], since, now, 1);
     expect(script.short).toBe(false);
     expect(script.sentences).toHaveLength(32);
     expect(script.sentences[30]).toBe(
@@ -81,10 +81,38 @@ describe("buildScript", () => {
     );
   });
 
-  it("says nothing is new, and still names repos it couldn't check", () => {
-    expect(buildScript([], ["radar"], since, now).sentences).toEqual([
+  it("says nothing is new when every repo answered", () => {
+    expect(buildScript([], [], since, now, 2).sentences).toEqual([
       "Nothing new since 07:40 yesterday.",
+    ]);
+  });
+
+  it("says nothing else is new when some repos couldn't be checked", () => {
+    const script = buildScript([], ["radar"], since, now, 1);
+    expect(script.countLine).toBe("Nothing else new since 07:40 yesterday.");
+    expect(script.sentences).toEqual([
       "Couldn't check radar.",
+      "Nothing else new since 07:40 yesterday.",
+    ]);
+  });
+
+  it("doesn't claim nothing is new when no repo could be checked", () => {
+    const script = buildScript([], ["radar", "Herdr"], since, now, 0);
+    expect(script.countLine).toBe("Couldn't check any repo.");
+    expect(script.sentences).toEqual([
+      "Couldn't check radar.",
+      "Couldn't check Herdr.",
+    ]);
+  });
+
+  it("says a Herdr agent with no tab label without empty quotes", () => {
+    const items: UpdateItem[] = [
+      { ...radar, kind: "herdr-blocked", where: "" },
+      { ...radar, kind: "herdr-working", where: "  " },
+    ];
+    expect(buildScript(items, [], since, now, 1).itemSentences).toEqual([
+      "1. radar: a Herdr agent is blocked.",
+      "radar: a Herdr agent is working.",
     ]);
   });
 });

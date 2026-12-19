@@ -21,13 +21,17 @@ function itemSentence(item: UpdateItem): string {
     case "ci-failing":
       return `${item.repoName}: CI is failing on ${item.branch}.`;
     case "herdr-blocked":
-      return `${item.repoName}: a Herdr agent is blocked on '${item.where}'.`;
+      return item.where.trim()
+        ? `${item.repoName}: a Herdr agent is blocked on '${item.where}'.`
+        : `${item.repoName}: a Herdr agent is blocked.`;
     case "in-progress":
       return `${item.repoName}: an agent is working on issue ${item.number}, '${item.title}'.`;
     case "agent-pr":
       return `${item.repoName}: an agent is working on PR ${item.number}, '${item.title}'.`;
     case "herdr-working":
-      return `${item.repoName}: a Herdr agent is working on '${item.where}'.`;
+      return item.where.trim()
+        ? `${item.repoName}: a Herdr agent is working on '${item.where}'.`
+        : `${item.repoName}: a Herdr agent is working.`;
     case "merged":
       return `${item.repoName}: merged '${item.title}'.`;
     case "closed":
@@ -95,6 +99,8 @@ export function buildScript(
   unchecked: string[],
   since: Date,
   now: Date,
+  /** How many repos GitHub answered for; none means nothing can be called new or not. */
+  reposChecked: number,
 ): Script {
   const time = spokenTime(since, now);
   const count = (part: UpdatePart) =>
@@ -112,10 +118,22 @@ export function buildScript(
   const couldnt = unchecked.map((repo) => `Couldn't check ${repo}.`);
 
   if (items.length === 0) {
-    const countLine = `Nothing new since ${time}.`;
+    if (couldnt.length === 0) {
+      const countLine = `Nothing new since ${time}.`;
+      return { countLine, sentences: [countLine], short: false, itemSentences };
+    }
+    if (reposChecked === 0) {
+      return {
+        countLine: "Couldn't check any repo.",
+        sentences: couldnt,
+        short: false,
+        itemSentences,
+      };
+    }
+    const countLine = `Nothing else new since ${time}.`;
     return {
       countLine,
-      sentences: [countLine, ...couldnt],
+      sentences: [...couldnt, countLine],
       short: false,
       itemSentences,
     };

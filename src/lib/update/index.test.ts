@@ -247,6 +247,17 @@ describe("gatherUpdate", () => {
   });
 });
 
+describe("gatherUpdate when nothing answers", () => {
+  it("doesn't say nothing is new when every repo failed", async () => {
+    const update = await gather({
+      watched: [watchedRepo("broken")],
+      hc: async () => null,
+    });
+    expect(update.countLine).toBe("Couldn't check any repo.");
+    expect(update.sentences).toEqual(["Couldn't check broken."]);
+  });
+});
+
 describe("markHeard", () => {
   function fakeStore(lastUpdateHeard: string | null) {
     let settings: Settings = { ...defaultSettings, lastUpdateHeard };

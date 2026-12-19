@@ -100,7 +100,7 @@ const isAgentPr = (pr: OpenPullRequest) =>
 
 /**
  * A review asked of the owner, or an agent PR that is ready: not a draft, no
- * changes requested, and not closing an issue an agent is still on. Factory
+ * changes requested, and not for an issue an agent is still on. Factory
  * PRs are opened under the owner's own login, so GitHub shows no review
  * request for them. Other PRs (dependency bumps, outside work) wait for the
  * owner only when they ask for the owner's review.
@@ -116,7 +116,7 @@ function waitsForOwner(
     isAgentPr(pr) &&
     !pr.draft &&
     !pr.changesRequested &&
-    !forIssueInProgress(pr, inProgress)
+    !inFlightIssue(pr, inProgress)
   );
 }
 
@@ -124,14 +124,13 @@ function waitsForOwner(
 const prIssues = (pr: OpenPullRequest): number[] => [
   ...new Set([
     ...[branchIssue(pr.branch)].filter((n) => n !== null),
-    ...pr.closingIssues.map((issue) => issue.number),
+    ...pr.closingIssues,
   ]),
 ];
 
-/** An agent is still on one of the PR's issues. */
-const forIssueInProgress = (pr: OpenPullRequest, inProgress: Set<number>) =>
-  prIssues(pr).some((n) => inProgress.has(n)) ||
-  pr.closingIssues.some((issue) => issue.labels.includes("in-progress"));
+/** An agent is still on one of the PR's issues: the PR is that issue's work in flight. */
+const inFlightIssue = (pr: OpenPullRequest, inProgress: Set<number>) =>
+  prIssues(pr).some((n) => inProgress.has(n));
 
 /** One repo's items, everything since `since`. */
 export function repoItems(
@@ -179,7 +178,7 @@ export function repoItems(
       continue;
     }
     // An agent PR for an issue already in flight is the same work: say it once.
-    if (isAgentPr(pr) && !prIssues(pr).some((n) => inProgress.has(n))) {
+    if (isAgentPr(pr) && !inFlightIssue(pr, inProgress)) {
       items.push({ ...linked, kind: "agent-pr" });
     }
   }
