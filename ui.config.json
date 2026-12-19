@@ -1,0 +1,11 @@
+{
+  "serve": { "command": "npm run build && npm run preview -- --port 4173", "url": "http://localhost:4173" },
+  "routes": ["/"],
+  "widths": [375, 768, 1280],
+  "themes": ["light", "dark"],
+  "tokens": ["src/styles/tokens.css"],
+  "source": ["src"],
+  "assets": ["public", "src/assets"],
+  "ignore": [],
+  "budgets": {}
+}

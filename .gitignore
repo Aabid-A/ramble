@@ -1,0 +1,25 @@
+# dependencies
+node_modules/
+# Next.js
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+# builds and tests
+build/
+dist/
+coverage/
+test-results/
+playwright-report/
+blob-report/
+# env and secrets
+.env
+.env*.local
+# local models and audio
+models/
+# OS and editor
+.DS_Store
+*.log
+.vscode/
+.idea/
+.claude/settings.local.json

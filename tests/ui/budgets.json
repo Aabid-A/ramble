@@ -1,0 +1,19 @@
+{
+  "//": "Factory defaults, refreshed by install.sh --update. To change one for this project, set the same key under \"budgets\" in ui.config.json and say why in the PR.",
+  "speed": { "lcpMs": 2000, "cls": 0.02, "longTaskMs": 150, "longTaskSceneMs": 500, "inputMs": 100, "cpuSlowdown": 1, "slowAssetMs": 400 },
+  "weight": {
+    "firstViewKb": { "total": 2500, "js": 250, "engine": 300, "css": 50, "font": 150, "image": 500, "scene": 1200, "video": 2000 },
+    "pageKb": { "total": 5000 }
+  },
+  "layout": { "minTargetPx": 44, "maxImageOversize": 2.5 },
+  "type": { "maxFamilies": 3, "maxSizes": 8, "minPx": 12, "minInputPx": 16, "maxLineChars": 80, "minLineHeight": 1.3, "maxFontFiles": 4 },
+  "motion": { "controlMs": 300, "entranceMs": 1400, "restAfterMs": 2000, "maxLeadInView": 1, "maxAmbientInView": 1, "maxEasings": 3, "pauseControl": true, "nativeScroll": true },
+  "scene": { "maxContexts": 1, "maxDpr": 2, "drawCalls": 100, "triangles": 200000, "textureMb": 64, "geometryMb": 16 },
+  "assets": {
+    "maxKb": { "image": 300, "svg": 30, "font": 100, "model": 1500, "texture": 1024, "environment": 1024, "video": 3000, "audio": 500, "lottie": 150 },
+    "legacyImageKb": 100,
+    "maxImagePx": 2560,
+    "model": { "triangles": 200000, "drawCalls": 100, "textureMb": 64, "maxTexturePx": 2048, "compressGeometryAbove": 20000, "ktx2AbovePx": 1024 },
+    "video": { "maxPx": 1920, "maxKbps": 2500 }
+  }
+}

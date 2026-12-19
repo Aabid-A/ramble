@@ -1,0 +1,71 @@
+/* Design tokens: the only place a raw colour, size, duration, easing or font name may appear.
+   scripts/ui-lint.py fails the build on raw values anywhere else. Change values here; keep the names. */
+:root {
+  color-scheme: light dark;
+
+  /* space: 4px base */
+  --space-1: 4px;  --space-2: 8px;  --space-3: 12px; --space-4: 16px;
+  --space-6: 24px; --space-8: 32px; --space-12: 48px; --space-16: 64px; --space-24: 96px;
+  --gutter: clamp(16px, 4vw, 48px);   /* page side margin */
+  --target: 44px;                     /* smallest hit area for a control */
+
+  /* type: one family per role. Display carries the character; text and mono stay plain.
+     Self-host each as one variable woff2 with font-display: swap and a metric-matched fallback. */
+  --font-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-sans);
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+  --text-xs: 12px; --text-sm: 14px; --text-md: 16px; --text-lg: 20px;
+  --text-xl: clamp(24px, 1.2vw + 20px, 32px);
+  --text-2xl: clamp(32px, 3vw + 20px, 56px);
+  --text-display: clamp(44px, 9vw, 128px);  /* one per screen */
+  --leading-display: 1; --leading-tight: 1.15; --leading-body: 1.5;
+  --tracking-display: -0.03em; --tracking-label: 0.14em;
+  --measure: 30em;  /* 60 to 75 characters in any font; ch is the width of "0", which varies too much between fonts */
+
+  /* shape and depth */
+  --radius-sm: 6px; --radius-md: 10px; --radius-lg: 16px; --radius-full: 999px;
+  --hairline: 1px;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.06), 0 1px 1px rgb(0 0 0 / 0.04);
+  --shadow-2: 0 8px 24px rgb(0 0 0 / 0.10), 0 2px 6px rgb(0 0 0 / 0.06);
+
+  /* motion: one curve to arrive, one to travel. Zeroed below for people who ask for less motion. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);      /* arriving, and almost everything */
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);  /* travelling between two places on screen */
+  --duration-fast: 120ms;   /* hover, press, focus */
+  --duration-base: 200ms;   /* menus, toggles, tooltips */
+  --duration-slow: 360ms;   /* panels, dialogs, page transitions */
+  --duration-enter: 800ms;  /* content arriving: reveals, the hero's first frame */
+  --stagger: 60ms;          /* between siblings that arrive together */
+  --duration-busy: 1200ms;  /* one turn of a loading indicator, inside [aria-busy="true"]; not zeroed: under reduced motion it fades instead of turning */
+  --press-scale: 0.98;
+
+  /* colour: light */
+  --bg: #ffffff;        --surface: #f6f7f4;   --surface-raised: #ffffff;
+  --ink: #151413;       --ink-muted: #5f5e5a; --line: #d9d8d3;
+  --accent: #1f4fd8;    --on-accent: #ffffff;
+  --danger: #b3261e;    --success: #1e7a46;   --warning: #8a5a00;
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0b0c;      --surface: #151517;   --surface-raised: #1c1c1f;
+    --ink: #f4f1ea;     --ink-muted: #a8a59e; --line: #2c2c30;
+    --accent: #8fb0ff;  --on-accent: #0b0b0c;
+    --danger: #ff8a80;  --success: #6fd49a;   --warning: #f2c063;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 0.5);
+    --shadow-2: 0 8px 24px rgb(0 0 0 / 0.6);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms; --duration-base: 0ms; --duration-slow: 0ms; --duration-enter: 0ms;
+    --stagger: 0ms; --press-scale: 1;
+  }
+}
+
+/* the pause control (<button data-motion-toggle>) sets this on <html>; scenes and videos listen for it too */
+[data-motion-paused] *, [data-motion-paused] *::before, [data-motion-paused] *::after {
+  animation-play-state: paused !important;
+}

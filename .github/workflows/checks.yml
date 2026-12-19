@@ -1,0 +1,67 @@
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate plans
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          factory="$(find . -path '*/skills/dispatch/factory.py' -not -path './node_modules/*' | head -1)"
+          if [ -n "$factory" ]; then
+            args=()
+            if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then args+=(--changed-since "$BASE_SHA"); fi
+            python3 "$factory" validate "${args[@]}"
+          fi
+
+      - uses: actions/setup-node@v4
+        if: hashFiles('.nvmrc', '.node-version') != ''
+        with:
+          node-version-file: ${{ hashFiles('.nvmrc') != '' && '.nvmrc' || '.node-version' }}
+
+      - uses: actions/setup-python@v5
+        if: hashFiles('.python-version') != ''
+        with:
+          python-version-file: .python-version
+
+      - name: Cache npm downloads
+        if: hashFiles('package-lock.json') != ''
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm/_cacache
+          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Cache pip downloads
+        if: hashFiles('requirements*.txt', 'pyproject.toml') != ''
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('requirements*.txt', 'pyproject.toml', '.python-version') }}
+
+      - name: Cache Playwright browsers
+        if: hashFiles('package-lock.json') != ''
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Run project checks
+        env:
+          CHECK_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ "$CHECK_BASE" =~ ^0+$ ]]; then unset CHECK_BASE; fi
+          bash scripts/check.sh
