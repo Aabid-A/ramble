@@ -1,6 +1,6 @@
 export { applySettingsCommand, isSettingsCommand } from "./apply";
 export { DIDNT_GET_THAT, parseCommand } from "./parse";
-export { resolveTarget } from "./targets";
+export { resolveTarget, type TargetResult } from "./targets";
 export type {
   Command,
   ParseContext,

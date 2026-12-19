@@ -13,7 +13,7 @@ function strip(spoken: string): string {
 /**
  * Finds the repo a spoken name means: a nickname, then the whole name ("air
  * mouse" is airmouse), then a word of one name ("portfolio") when only one
- * repo has it. Null when nothing or more than one repo fits.
+ * repo has it. A nickname whose repo is not listed is skipped. Null when nothing or more than one repo fits.
  */
 export function resolveRepo(
   spoken: string,
@@ -28,7 +28,8 @@ export function resolveRepo(
   for (const [nickname, target] of Object.entries(nicknames)) {
     if (!said.includes(squash(nickname))) continue;
     const ref = parseRepoRef(target);
-    if (ref) return repos.find((repo) => refMatches(ref, repo)) ?? null;
+    const nicknamed = ref && repos.find((repo) => refMatches(ref, repo));
+    if (nicknamed) return nicknamed;
   }
 
   const whole = repos.filter((repo) => squash(repo.name) === heard);

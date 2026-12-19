@@ -60,7 +60,7 @@ function numbers(text: string): number[] {
 const clean = (words: string) => words.trim().replace(/\s+/g, " ");
 
 /** The words after a command, without the full stop whisper adds at the end. */
-const spoken = (words: string) => clean(words).replace(/\.+$/, "");
+const commandWords = (words: string) => clean(words).replace(/\.+$/, "");
 
 /**
  * Reads one cleaned transcription as a command or a ramble. Commands are
@@ -138,7 +138,7 @@ function matchCommand(heard: string, repo: RepoOf): Command | null {
   ).exec(heard);
   if (answer?.[1] && answer[3]) {
     const at = target(answer[2], repo);
-    const words = spoken(answer[3]);
+    const words = commandWords(answer[3]);
     const verb = answer[1].toLowerCase();
     if (!at) return null;
     if (verb === "reply") return { kind: "reply", target: at, words };
@@ -154,14 +154,15 @@ function matchCommand(heard: string, repo: RepoOf): Command | null {
     return {
       kind: "redo",
       number: redo[1] ? toNumber(redo[1].toLowerCase()) : null,
-      words: spoken(redo[2]),
+      words: commandWords(redo[2]),
     };
   }
 
-  const file = withTarget(`file\\s+(?:number\\s+)?(${NUM_LIST})`);
-  if (file?.[1]) return { kind: "file", numbers: numbers(file[1]) };
-  const drop = withTarget(`drop\\s+(?:number\\s+)?(${NUM_LIST})`);
-  if (drop?.[1]) return { kind: "drop", numbers: numbers(drop[1]) };
+  const listed = withTarget(`(file|drop)\\s+(?:number\\s+)?(${NUM_LIST})`);
+  if (listed?.[1] && listed[2]) {
+    const kind = listed[1].toLowerCase() === "file" ? "file" : "drop";
+    return { kind, numbers: numbers(listed[2]) };
+  }
 
   const watch = /^(watch|stop watching|mute)\s+(.+?)[.!?]*$/i.exec(heard);
   if (watch?.[1] && watch[2]) {

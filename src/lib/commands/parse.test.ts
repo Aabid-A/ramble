@@ -143,6 +143,12 @@ describe("commands", () => {
     });
   });
 
+  it("reaches a real repo spelled like a nickname whose repo is not listed", () => {
+    expect(parse("watch radar", { nicknames: { radar: "gone-repo" } })).toEqual(
+      { kind: "watch", repo: radar },
+    );
+  });
+
   it("reads nicknames and corrections", () => {
     const named = {
       kind: "nickname",

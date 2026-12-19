@@ -52,7 +52,7 @@ export type ParseResult =
   | { kind: "unrecognised"; say: string };
 
 export type ParseContext = {
-  /** Repos the owner can name aloud; commands naming another repo are not commands. */
+  /** All the owner's repos, not only watched ones: a repo named aloud is reached regardless. Commands naming another repo are not commands. */
   repos: RepoRef[];
   /** nickname → repo, as kept in the vocabulary. */
   nicknames: Record<string, string>;
