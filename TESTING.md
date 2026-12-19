@@ -61,5 +61,9 @@ have the UI kit's own speed and weight budgets.
 
 ## This project
 
-<!-- Fill in: test runner and commands, where tests live, how to run one test,
-fixtures and seed data, what is mocked and why, anything slow or special. -->
+- Unit tests: Vitest. They sit next to the code they test as `src/**/*.test.ts`.
+  Run all with `npm test`; one file with `npx vitest run src/lib/app-info.test.ts`.
+- UI checks: the UI kit's Playwright suite in `tests/ui/`, run by `scripts/ui-check.sh`
+  against a production build (`npm run build && npm run preview`). CI skips it for now
+  (`UI_CHECK=skip` in `.github/workflows/checks.yml`) until browsers and Linux visual
+  baselines are wired in.

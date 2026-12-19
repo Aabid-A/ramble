@@ -1,0 +1,16 @@
+# Prettier checks the app's own code. Files installed by the code factory and its
+# UI kit keep their upstream formatting, so updates to them stay clean diffs.
+*.md
+.agents/
+.claude/
+.cursor/
+.githooks/
+.github/
+design-references/
+scripts/
+tests/ui/
+src/styles/tokens.css
+playwright.ui.config.ts
+ui.config.json
+factory.json
+package-lock.json
