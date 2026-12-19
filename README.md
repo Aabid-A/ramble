@@ -17,6 +17,15 @@ npm run dev
 
 Then open http://localhost:3000.
 
+Transcription runs on the Mac with whisper.cpp. Set it up once:
+
+```sh
+brew install whisper-cpp
+mkdir -p ~/.ramble/models && curl -L -o ~/.ramble/models/ggml-large-v3-turbo-q5_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin
+```
+
+`ffmpeg` must be installed too (`brew install ffmpeg`).
+
 ## Check a change
 
 ```sh

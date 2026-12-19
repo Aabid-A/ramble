@@ -1,0 +1,153 @@
+import { mkdtemp, readdir, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+import {
+  TranscriptionError,
+  buildPrompt,
+  createTranscriber,
+  parseWords,
+  type Run,
+} from ".";
+
+const vocabulary = {
+  seeds: ["ramble", "herdr"],
+  corrections: { "her dr": "Herdr" },
+  nicknames: { fe: "frontend" },
+};
+
+const whisperJson = {
+  transcription: [
+    { text: " Hello", offsets: { from: 0, to: 400 } },
+    { text: ",", offsets: { from: 400, to: 420 } },
+    { text: " world", offsets: { from: 500, to: 900 } },
+    { text: " [BLANK_AUDIO]", offsets: { from: 900, to: 1000 } },
+  ],
+};
+
+async function setup(run?: Run) {
+  const dir = await mkdtemp(join(tmpdir(), "ramble-test-"));
+  const modelPath = join(dir, "model.bin");
+  await writeFile(modelPath, "x");
+  const calls: { file: string; args: readonly string[] }[] = [];
+  const fake: Run =
+    run ??
+    (async (file, args) => {
+      calls.push({ file, args });
+      if (file === "whisper-cli") {
+        const base = args[args.indexOf("-of") + 1]!;
+        await writeFile(`${base}.json`, JSON.stringify(whisperJson));
+      }
+    });
+  const audioDir = join(dir, "audio");
+  return {
+    calls,
+    audioDir,
+    transcriber: createTranscriber({ run: fake, audioDir, modelPath }),
+  };
+}
+
+describe("buildPrompt", () => {
+  it("puts corrected words and nicknames first and drops repeats", () => {
+    const prompt = buildPrompt(vocabulary);
+    expect(prompt.indexOf("Herdr")).toBeLessThan(prompt.indexOf("ramble,"));
+    expect(prompt).toContain("fe,");
+    expect(prompt).toContain("frontend,");
+  });
+
+  it("stays under the length cap", () => {
+    const seeds = Array.from({ length: 500 }, (_, i) => `word${i}`);
+    expect(buildPrompt({ ...vocabulary, seeds }).length).toBeLessThanOrEqual(
+      600,
+    );
+  });
+});
+
+describe("parseWords", () => {
+  it("joins punctuation to its word and skips markers", () => {
+    expect(parseWords(whisperJson)).toEqual([
+      { text: "Hello,", startMs: 0, endMs: 420 },
+      { text: "world", startMs: 500, endMs: 900 },
+    ]);
+  });
+});
+
+describe("transcriber", () => {
+  it("converts to 16 kHz mono WAV, runs whisper with the prompt, returns words", async () => {
+    const { transcriber, calls } = await setup();
+    const result = await transcriber.transcribeNew(
+      new Uint8Array([1, 2, 3]),
+      vocabulary,
+    );
+    expect(result.text).toBe("Hello, world");
+    expect(result.words).toHaveLength(2);
+
+    const [ffmpeg, whisper] = calls;
+    expect(ffmpeg!.file).toBe("ffmpeg");
+    expect(ffmpeg!.args).toEqual(
+      expect.arrayContaining(["-ar", "16000", "-ac", "1"]),
+    );
+    expect(whisper!.file).toBe("whisper-cli");
+    const args = whisper!.args;
+    expect(args[args.indexOf("-m") + 1]).toMatch(/model\.bin$/);
+    expect(args).toEqual(expect.arrayContaining(["-ml", "1", "-sow", "-oj"]));
+    expect(args[args.indexOf("--prompt") + 1]).toBe(buildPrompt(vocabulary));
+  });
+
+  it("keeps the audio so retry can run it again, and discard removes it", async () => {
+    const { transcriber, audioDir, calls } = await setup();
+    const first = await transcriber.transcribeNew(
+      new Uint8Array([1]),
+      vocabulary,
+    );
+    expect(await readdir(audioDir)).toEqual([first.audioId]);
+    const again = await transcriber.retry(first.audioId, vocabulary);
+    expect(again.text).toBe("Hello, world");
+    expect(calls.filter((c) => c.file === "whisper-cli")).toHaveLength(2);
+    await transcriber.discard(first.audioId);
+    expect(await readdir(audioDir)).toEqual([]);
+    await expect(
+      transcriber.retry(first.audioId, vocabulary),
+    ).rejects.toMatchObject({ code: "unknown-audio" });
+  });
+
+  it("answers a missing whisper-cli with the install message and keeps the audio", async () => {
+    const { transcriber, audioDir } = await setup(async (file) => {
+      if (file === "whisper-cli") {
+        throw Object.assign(new Error("nope"), { code: "ENOENT" });
+      }
+    });
+    const error = await transcriber
+      .transcribeNew(new Uint8Array([1]), vocabulary)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TranscriptionError);
+    expect((error as TranscriptionError).code).toBe("not-installed");
+    expect((error as TranscriptionError).message).toBe(
+      "whisper.cpp isn't installed. Run `brew install whisper-cpp`, then reload. Your audio is kept.",
+    );
+    expect(await readdir(audioDir)).toHaveLength(1);
+  });
+
+  it("answers a missing model with the same message", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ramble-test-"));
+    const transcriber = createTranscriber({
+      run: async () => undefined,
+      audioDir: join(dir, "audio"),
+      modelPath: join(dir, "absent.bin"),
+    });
+    await expect(
+      transcriber.transcribeNew(new Uint8Array([1]), vocabulary),
+    ).rejects.toMatchObject({ code: "not-installed" });
+  });
+
+  it("rejects empty audio and ids that are not ours", async () => {
+    const { transcriber } = await setup();
+    await expect(
+      transcriber.transcribeNew(new Uint8Array(), vocabulary),
+    ).rejects.toMatchObject({ code: "no-audio" });
+    await expect(
+      transcriber.retry("../../etc/passwd", vocabulary),
+    ).rejects.toMatchObject({ code: "unknown-audio" });
+  });
+});
