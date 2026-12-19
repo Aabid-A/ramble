@@ -93,7 +93,9 @@ const branchIssue = (branch: string): number | null => {
   return match ? Number(match[1]) : null;
 };
 
-const isAgentPr = (pr: OpenPullRequest) => pr.branch.startsWith("agent/");
+/** Factory branches are `agent/…`; Claude Code sessions open `claude/…`. */
+const isAgentPr = (pr: OpenPullRequest) =>
+  /^(?:agent|claude)\//.test(pr.branch);
 
 /**
  * A review asked of the owner, or an agent PR that is ready: not a draft, no

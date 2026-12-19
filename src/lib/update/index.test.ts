@@ -99,7 +99,7 @@ describe("gatherUpdate", () => {
     expect(update.until).toBe(now.toISOString());
     expect(update.unchecked).toEqual(["airmouse", "broken"]);
     expect(update.countLine).toBe(
-      "Since 07:40 yesterday: 10 need you, 4 in flight, 2 done.",
+      "Since 07:40 yesterday: 11 need you, 4 in flight, 2 done.",
     );
     expect(update.items.map((item) => item.sentence)).toEqual([
       "1. radar: CI is failing on main.",
@@ -112,7 +112,8 @@ describe("gatherUpdate", () => {
       "7. radar: issue 132, 'Judge promising papers as startup ideas', needs you.",
       "8. portfolio-website: plan PR 25 has 2 decisions for you.",
       "9. portfolio-website: PR 21, 'Land at dawn: Built's prints and the contact plate', is waiting for your review.",
-      "10. airmouse: a Herdr agent is blocked on 'dispatch airmouse / #51 update'.",
+      "10. portfolio-website: PR 13, 'Make the waitlist insert-only', is waiting for your review.",
+      "11. airmouse: a Herdr agent is blocked on 'dispatch airmouse / #51 update'.",
       "radar: an agent is working on issue 137, 'Add the Haiku judge'.",
       "radar: an agent is working on PR 143, 'Redraw the sweep arm'.",
       "ramble: an agent is working on issue 23, 'Clean, split and match a ramble in code'.",
@@ -123,10 +124,10 @@ describe("gatherUpdate", () => {
     // Read in full this would pass a minute: In flight and Done become counts.
     expect(update.short).toBe(true);
     expect(update.sentences).toEqual([
-      "Since 07:40 yesterday: 10 need you, 4 in flight, 2 done.",
+      "Since 07:40 yesterday: 11 need you, 4 in flight, 2 done.",
       "Couldn't check airmouse.",
       "Couldn't check broken.",
-      ...update.items.slice(0, 10).map((item) => item.sentence),
+      ...update.items.slice(0, 11).map((item) => item.sentence),
       "4 in flight and 2 done; the full list is on screen.",
       "That's everything since 07:40 yesterday.",
     ]);
@@ -141,6 +142,7 @@ describe("gatherUpdate", () => {
       ["needs-you", "review", "Aabid-A/radar"],
       ["needs-you", "needs-human", "Aabid-A/radar"],
       ["needs-you", "decisions", "Aabid-A/portfolio-website"],
+      ["needs-you", "review", "Aabid-A/portfolio-website"],
       ["needs-you", "review", "Aabid-A/portfolio-website"],
       ["needs-you", "herdr-blocked", "Aabid-A/airmouse"],
       ["in-flight", "in-progress", "Aabid-A/radar"],
