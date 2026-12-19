@@ -4,6 +4,12 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      update-baselines:
+        description: Record new visual baselines on Linux and upload them as the ui-baselines artifact
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -59,12 +65,37 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
 
+      # npm ci first so npx uses the locked Playwright version
+      - name: Install Playwright browser
+        if: hashFiles('package-lock.json') != ''
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
       - name: Run project checks
+        if: ${{ !inputs.update-baselines }}
         env:
           CHECK_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          # The UI checks need Playwright browsers and Linux visual baselines in CI;
-          # wiring them in is a follow-up task. Locally, scripts/check.sh runs them.
-          UI_CHECK: skip
         run: |
           if [[ "$CHECK_BASE" =~ ^0+$ ]]; then unset CHECK_BASE; fi
           bash scripts/check.sh
+
+      - name: Upload UI check results
+        if: ${{ failure() && !inputs.update-baselines }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-check-results
+          path: .artifacts/ui/
+          if-no-files-found: ignore
+
+      - name: Record visual baselines
+        if: ${{ inputs.update-baselines }}
+        run: scripts/ui-check.sh --update
+
+      - name: Upload visual baselines
+        if: ${{ inputs.update-baselines }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-baselines
+          path: tests/ui/__screenshots__/
+          if-no-files-found: error
