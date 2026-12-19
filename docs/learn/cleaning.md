@@ -35,11 +35,13 @@ removing one word can move a full stop onto the word before it.
    the cut-off part. A stutter written inside one word ("a-airmouse") keeps the
    whole word.
 3. **Fillers.** "um", "uh", "er", "hmm" and the like always go. "You know"
-   goes unless it is a question ("do you know why"). "Like" is the hard one:
-   it goes when it is set off by commas, starts a sentence, or follows words
-   such as "it's", "and" or "should" ("it's like way too fast"). It stays as a
-   verb ("I like", "would like"), before a comparison ("like the trackpad")
-   and before a number, where it means "about" ("like ten seconds").
+   goes unless it is a question ("do you know why"). "Like" is the hard one.
+   A comma after it always marks the filler ("it takes, like, ten seconds").
+   Otherwise it stays before a number, where it means "about" ("drops, like
+   ten seconds"). It goes when a comma comes before it, when it starts a
+   sentence, or after words such as "it's", "and" or "should" ("it's like way
+   too fast"). It stays as a verb ("I like", "would like") and before a
+   comparison ("like the trackpad").
    When in doubt, it stays: a filler left in costs little, a lost word can
    change the meaning.
 4. **Repeats.** A word or pair of words said twice in a row is said once:

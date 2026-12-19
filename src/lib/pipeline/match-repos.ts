@@ -24,7 +24,7 @@ export type Candidate = Pick<
 /** nickname → repo name, from the vocabulary. */
 export type Nicknames = Record<string, string>;
 
-export type EvidenceKind = "name" | "nickname" | "fuzzy" | "sound" | "seed";
+type EvidenceKind = "name" | "nickname" | "fuzzy" | "sound" | "seed";
 
 export type Evidence = {
   kind: EvidenceKind;

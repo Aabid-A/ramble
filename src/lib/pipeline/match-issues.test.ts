@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { matchIssues, spokenNumbers } from "./match-issues";
+import { matchIssues } from "./match-issues";
 import type { RepoMatch } from "./match-repos";
 
 const openIssues = {
@@ -23,16 +23,29 @@ const picked = (segment: number, repo: string | null): RepoMatch => ({
 const match = (text: string, repo: string | null = "owner/airmouse") =>
   matchIssues([text], [picked(0, repo)], openIssues).output[0];
 
-describe("spokenNumbers", () => {
-  it("reads digits, words and #", () => {
-    expect(spokenNumbers("issue 12")).toEqual([12]);
-    expect(spokenNumbers("issue number twelve")).toEqual([12]);
-    expect(spokenNumbers("on issue forty seven please")).toEqual([47]);
-    expect(spokenNumbers("see #146")).toEqual([146]);
-    expect(spokenNumbers("issue one hundred forty six")).toEqual([146]);
-    expect(spokenNumbers("issue a hundred and twelve")).toEqual([112]);
-    expect(spokenNumbers("issue two hundred")).toEqual([200]);
-    expect(spokenNumbers("ten seconds")).toEqual([]);
+describe("spoken issue numbers", () => {
+  const numbered = {
+    "owner/numbered": [12, 47, 112, 146, 200].map((number) => ({
+      number,
+      title: `Issue ${number}`,
+    })),
+  };
+  const heard = (text: string) =>
+    matchIssues([text], [picked(0, "owner/numbered")], numbered).output[0].issue
+      ?.number ?? null;
+
+  it("reads digits, words, hundreds and #", () => {
+    expect(heard("issue 12")).toBe(12);
+    expect(heard("issue number twelve")).toBe(12);
+    expect(heard("on issue forty seven please")).toBe(47);
+    expect(heard("see #146")).toBe(146);
+    expect(heard("issue one hundred forty six")).toBe(146);
+    expect(heard("issue a hundred and twelve")).toBe(112);
+    expect(heard("issue two hundred")).toBe(200);
+  });
+
+  it("reads a number only after issue, ticket or #", () => {
+    expect(heard("twelve seconds")).toBeNull();
   });
 });
 

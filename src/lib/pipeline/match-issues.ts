@@ -68,7 +68,7 @@ const titleNoise = new Set(
 );
 
 /** Issue numbers spoken in the segment: "issue 12", "issue number twelve", "#12". */
-export function spokenNumbers(text: string): number[] {
+function spokenNumbers(text: string): number[] {
   const found = [...text.matchAll(/#(\d+)/g)].map((m) => Number(m[1]));
   const words = wordsOf(text);
   words.forEach((word, i) => {

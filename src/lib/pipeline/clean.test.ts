@@ -38,6 +38,8 @@ describe("clean", () => {
       "After a node drops, like ten seconds.",
     );
     expect(text("It's like 20 papers.")).toBe("It's like 20 papers.");
+    // Set off by commas on both sides, it is the filler even before a number.
+    expect(text("It takes, like, ten seconds.")).toBe("It takes ten seconds.");
   });
 
   it("keeps 'you know' in a question", () => {
