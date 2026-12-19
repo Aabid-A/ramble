@@ -11,13 +11,16 @@ import {
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+/** A repo as the owner names it: `name`, or `owner/name` for one outside their own. */
+export type RepoRef = { owner: string | null; name: string };
+
 export type Settings = {
-  /** Repo names added to the watched repos. */
-  pins: string[];
-  /** Repo names removed from the watched repos. */
-  mutes: string[];
-  /** Repo names the owner chose to focus on; empty means focus is off. */
-  focus: string[];
+  /** Repos added to the watched repos. */
+  pins: RepoRef[];
+  /** Repos removed from the watched repos. */
+  mutes: RepoRef[];
+  /** Repos the owner chose to focus on; empty means focus is off. */
+  focus: RepoRef[];
   historyOn: boolean;
   /** ISO time of the last update heard, or null before the first. */
   lastUpdateHeard: string | null;
@@ -32,9 +35,31 @@ type Vocabulary = {
   nicknames: Record<string, string>;
 };
 
-// A repo is `name` or `owner/name`. Anything else, including a leading "-" that
-// `gh` would read as a flag, is dropped when settings are read.
-const repoName = /^(?!-)[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)?$/;
+// Anything but `name` or `owner/name`, including a leading "-" that `gh` would
+// read as a flag, is dropped when settings are read.
+const repoText = /^(?!-)([A-Za-z0-9_.-]+\/)?[A-Za-z0-9_.-]+$/;
+
+export function parseRepoRef(text: string): RepoRef | null {
+  if (!repoText.test(text)) return null;
+  const [owner, name] = text.includes("/") ? text.split("/") : [null, text];
+  return name === undefined ? null : { owner, name };
+}
+
+export function formatRepoRef(ref: RepoRef): string {
+  return ref.owner === null ? ref.name : `${ref.owner}/${ref.name}`;
+}
+
+/** GitHub names ignore case; a ref with no owner matches any owner. */
+export function refMatches(
+  ref: RepoRef,
+  repo: { owner: string | null; name: string },
+): boolean {
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  return (
+    same(ref.name, repo.name) &&
+    (ref.owner === null || (repo.owner !== null && same(ref.owner, repo.owner)))
+  );
+}
 
 export const defaultSettings: Settings = {
   pins: [],
@@ -91,16 +116,37 @@ function stringMap(value: unknown): Record<string, string> {
   return out;
 }
 
-function repoNameList(value: unknown): string[] {
-  return stringList(value).filter((item) => repoName.test(item));
+/** Valid repos only, each once (case aside), in the order written. */
+function repoRefList(value: unknown): RepoRef[] {
+  const seen = new Set<string>();
+  const refs: RepoRef[] = [];
+  for (const text of stringList(value)) {
+    const ref = parseRepoRef(text);
+    const key = ref && formatRepoRef(ref).toLowerCase();
+    if (ref && key !== null && !seen.has(key)) {
+      seen.add(key);
+      refs.push(ref);
+    }
+  }
+  return refs;
+}
+
+/** Settings as written to disk: repos as `name` or `owner/name` text. */
+function settingsOnDisk(settings: Settings): unknown {
+  return {
+    ...settings,
+    pins: settings.pins.map(formatRepoRef),
+    mutes: settings.mutes.map(formatRepoRef),
+    focus: settings.focus.map(formatRepoRef),
+  };
 }
 
 function parseSettings(raw: unknown): Settings {
   if (!isRecord(raw)) return structuredClone(defaultSettings);
   return {
-    pins: repoNameList(raw.pins),
-    mutes: repoNameList(raw.mutes),
-    focus: repoNameList(raw.focus),
+    pins: repoRefList(raw.pins),
+    mutes: repoRefList(raw.mutes),
+    focus: repoRefList(raw.focus),
     historyOn:
       typeof raw.historyOn === "boolean"
         ? raw.historyOn
@@ -187,11 +233,12 @@ export function createStore(
     name: string,
     parse: (raw: unknown) => T,
     change: (current: T) => T,
+    toDisk: (value: T) => unknown = (value) => value,
   ): Promise<void> {
     return inQueue(name, async () => {
       const current = parse(await readJson(name));
       const next = change(current);
-      if (next !== current) await writeJson(name, next);
+      if (next !== current) await writeJson(name, toDisk(next));
     });
   }
 
@@ -199,9 +246,12 @@ export function createStore(
     async readSettings() {
       return parseSettings(await readJson("settings.json"));
     },
-    updateSettings: (change) => update("settings.json", parseSettings, change),
+    updateSettings: (change) =>
+      update("settings.json", parseSettings, change, settingsOnDisk),
     writeSettings: (settings) =>
-      inQueue("settings.json", () => writeJson("settings.json", settings)),
+      inQueue("settings.json", () =>
+        writeJson("settings.json", settingsOnDisk(settings)),
+      ),
     async readVocabulary() {
       return parseVocabulary(await readJson("vocabulary.json"));
     },

@@ -3,6 +3,7 @@ import {
   mkdir,
   mkdtemp,
   readdir,
+  readFile,
   rm,
   stat,
   writeFile,
@@ -35,9 +36,9 @@ describe("store", () => {
   it("creates the folder with mode 700 on first write and round-trips settings", async () => {
     const store = createStore(root, {});
     const settings = {
-      pins: ["radar"],
-      mutes: ["old"],
-      focus: ["airmouse"],
+      pins: [{ owner: null, name: "radar" }],
+      mutes: [{ owner: "acme", name: "old" }],
+      focus: [{ owner: null, name: "airmouse" }],
       historyOn: false,
       lastUpdateHeard: "2026-12-18T07:40:00.000Z",
     };
@@ -66,7 +67,7 @@ describe("store", () => {
     );
     expect(await store.readSettings()).toEqual({
       ...defaultSettings,
-      pins: ["a"],
+      pins: [{ owner: null, name: "a" }],
     });
   });
 
@@ -135,8 +136,8 @@ describe("store", () => {
   it("gives each read its own arrays, so changing one result never changes the next", async () => {
     const store = createStore(root, {});
     const first = await store.readSettings();
-    first.pins.push("radar");
-    first.focus.push("radar");
+    first.pins.push({ owner: null, name: "radar" });
+    first.focus.push({ owner: null, name: "radar" });
     const second = await store.readSettings();
     expect(second.pins).toEqual([]);
     expect(second.focus).toEqual([]);
@@ -193,19 +194,39 @@ describe("store", () => {
       }),
     );
     const settings = await store.readSettings();
-    expect(settings.pins).toEqual(["radar", "acme/tools"]);
-    expect(settings.mutes).toEqual(["old-cv"]);
-    expect(settings.focus).toEqual(["airmouse"]);
+    expect(settings.pins).toEqual([
+      { owner: null, name: "radar" },
+      { owner: "acme", name: "tools" },
+    ]);
+    expect(settings.mutes).toEqual([{ owner: null, name: "old-cv" }]);
+    expect(settings.focus).toEqual([{ owner: null, name: "airmouse" }]);
+  });
+
+  it("keeps a pin listed twice once, whatever its case, and writes repos as text", async () => {
+    const store = createStore(root, {});
+    await store.writeSettings(defaultSettings);
+    await writeFile(
+      join(root, "settings.json"),
+      JSON.stringify({ pins: ["acme/tools", "Acme/Tools", "radar", "radar"] }),
+    );
+    const settings = await store.readSettings();
+    expect(settings.pins).toHaveLength(2);
+    await store.updateSettings((s) => ({ ...s, historyOn: false }));
+    expect(
+      JSON.parse(await readFile(join(root, "settings.json"), "utf8")).pins,
+    ).toEqual(["acme/tools", "radar"]);
   });
 
   it("keeps both of two overlapping settings updates", async () => {
     const store = createStore(root, {});
-    const pinning = store.updateSettings((s) => ({ ...s, pins: ["radar"] }));
-    const muting = store.updateSettings((s) => ({ ...s, mutes: ["old"] }));
+    const radar = { owner: null, name: "radar" };
+    const old = { owner: null, name: "old" };
+    const pinning = store.updateSettings((s) => ({ ...s, pins: [radar] }));
+    const muting = store.updateSettings((s) => ({ ...s, mutes: [old] }));
     await Promise.all([pinning, muting]);
     expect(await store.readSettings()).toMatchObject({
-      pins: ["radar"],
-      mutes: ["old"],
+      pins: [radar],
+      mutes: [old],
     });
   });
 

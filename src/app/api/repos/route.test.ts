@@ -35,7 +35,7 @@ beforeEach(() => {
   store.readSettings.mockResolvedValue({
     pins: [],
     mutes: [],
-    focus: ["radar"],
+    focus: [{ owner: null, name: "radar" }],
     historyOn: true,
     lastUpdateHeard: null,
   });
