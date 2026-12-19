@@ -1,0 +1,623 @@
+"use client";
+// The main screen: hear the update, answer it, ramble, and review the drafts.
+// Every GitHub write waits for a spoken yes after a read-back; no button writes.
+import { useEffect, useRef, useState } from "react";
+
+import type { ReplyRequest } from "@/lib/replies";
+
+import {
+  api,
+  ApiError,
+  type Item,
+  type Ramble,
+  type ReplyAction,
+  type Repo,
+  type Update,
+} from "./api";
+import {
+  createSpeaker,
+  NoMicrophone,
+  startRecording,
+  type Recording,
+  type Speaker,
+} from "./audio";
+import {
+  DraftsPanel,
+  RepoStrip,
+  StagePanel,
+  StatsLine,
+  UpdateList,
+  type StageRow,
+  type Stats,
+} from "./parts";
+
+type Phase = "idle" | "listening" | "working" | "speaking";
+
+/** What the next recording answers. */
+type Purpose =
+  | { kind: "ramble" }
+  | { kind: "update" }
+  | { kind: "reply"; action: ReplyAction; item: Item; request: ReplyRequest }
+  | { kind: "ramble-answer"; prefix?: string };
+
+const NO_MIC =
+  "Ramble can't hear you. Allow the microphone for localhost in your browser settings.";
+const NO_REPOS =
+  "No repos pushed to in the last 30 days. Say 'watch' and a repo name.";
+const NOT_CAUGHT = "I didn't catch anything.";
+const NOT_TRANSCRIBED =
+  "I couldn't transcribe that. Your audio is kept; say 'try again'.";
+const NOT_GOT = "I didn't get that. Say next, repeat, or reply.";
+
+/** whisper prints `[BLANK_AUDIO]` and the like for silence. */
+const spoken = (text: string) => text.replace(/\[[^\]]*\]/g, "").trim();
+
+const NEXT_LABEL: Record<string, string> = {
+  cleaning: "Splitting",
+  splitting: "Matching repos",
+  "repo-matching": "Matching repos",
+  "issue-matching": "Drafting",
+};
+
+const summary = (output: unknown) =>
+  typeof output === "string" ? output : JSON.stringify(output);
+
+export function MainScreen() {
+  const [phase, setPhaseState] = useState<Phase>("idle");
+  const [label, setLabel] = useState("");
+  const [display, setDisplay] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [repos, setRepos] = useState<Repo[] | null>(null);
+  const [update, setUpdateState] = useState<Update | null>(null);
+  const [heard, setHeard] = useState(false);
+  const [playing, setPlaying] = useState<number | null>(null);
+  const [updatePlaying, setUpdatePlaying] = useState(false);
+  const [showUpdate, setShowUpdate] = useState(false);
+  const [sent, setSent] = useState<Set<string>>(new Set());
+  const [ramble, setRambleState] = useState<Ramble | null>(null);
+  const [rows, setRows] = useState<StageRow[]>([]);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const [stats, setStats] = useState<Stats>({
+    catchUpMs: null,
+    toDraftsMs: null,
+    tokens: null,
+  });
+  const [purposeKind, setPurposeKind] = useState<Purpose["kind"]>("ramble");
+
+  const phaseRef = useRef<Phase>("idle");
+  const updateRef = useRef<Update | null>(null);
+  const rambleRef = useRef<Ramble | null>(null);
+  const speakerRef = useRef<Speaker | null>(null);
+  /** The recording, from the tap that starts it; a second tap may come before the microphone is ready. */
+  const recording = useRef<Promise<Recording> | null>(null);
+  const purpose = useRef<Purpose>({ kind: "ramble" });
+  /** Set while a question is spoken or waits: the next tap answers it. */
+  const answer = useRef<Purpose | null>(null);
+  /** The update sentence playing, or to resume from. */
+  const pos = useRef(0);
+  const inUpdate = useRef(false);
+  const returnFocus = useRef<HTMLElement | null>(null);
+  const startButton = useRef<HTMLButtonElement>(null);
+  const keys = useRef<{
+    talk: () => void;
+    play: () => void;
+    stop: () => void;
+  } | null>(null);
+
+  const setPhase = (next: Phase) => {
+    phaseRef.current = next;
+    setPhaseState(next);
+  };
+  const setUpdate = (next: Update) => {
+    updateRef.current = next;
+    setUpdateState(next);
+  };
+  const setRamble = (next: Ramble | null) => {
+    rambleRef.current = next;
+    setRambleState(next);
+  };
+  const setInUpdate = (on: boolean) => {
+    inUpdate.current = on;
+    setUpdatePlaying(on);
+  };
+  const speaker = () => (speakerRef.current ??= createSpeaker());
+
+  const idle = () => {
+    setLabel("");
+    setPhase("idle");
+  };
+
+  const fail = (e: unknown) => {
+    setError(e instanceof Error ? e.message : "Something went wrong.");
+    idle();
+  };
+
+  /** Speaks one sentence; true once spoken, false if stopped or it failed. */
+  const say = async (text: string): Promise<boolean> => {
+    setDisplay(text);
+    setLabel("");
+    setPhase("speaking");
+    try {
+      return await speaker().say(text);
+    } catch (e) {
+      fail(e);
+      return false;
+    }
+  };
+
+  const sayThenIdle = async (text: string) => {
+    if (await say(text)) idle();
+  };
+
+  /** Speaks a read-back or question, then listens for the answer. */
+  const ask = async (text: string, next: Purpose) => {
+    answer.current = next;
+    if (await say(text)) await listen(next);
+  };
+
+  const listen = async (next: Purpose) => {
+    answer.current = null;
+    purpose.current = next;
+    setPurposeKind(next.kind);
+    setError(null);
+    setLabel("Listening");
+    setPhase("listening");
+    const started = startRecording(() => void finishListening());
+    recording.current = started;
+    try {
+      await started;
+    } catch (e) {
+      if (recording.current === started) recording.current = null;
+      if (e instanceof NoMicrophone) {
+        setError(NO_MIC);
+        idle();
+      } else fail(e);
+    }
+  };
+
+  const finishListening = async () => {
+    const pending = recording.current;
+    if (!pending) return;
+    recording.current = null;
+    setPhase("working");
+    let audio: Blob;
+    try {
+      audio = await (await pending).stop();
+    } catch {
+      return; // no microphone: listen() already said so
+    }
+    const p = purpose.current;
+    try {
+      if (p.kind === "ramble") return await runRamble(audio);
+      setLabel("Transcribing");
+      const text = await hear(audio);
+      if (text === null) return;
+      if (p.kind === "update") return await onUpdateCommand(text);
+      if (p.kind === "reply") return await onReplyAnswer(text, p);
+      return await onRambleAnswer(p.prefix ? `${p.prefix} ${text}` : text);
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  /** Transcribes a short answer; null when there was nothing to act on. */
+  const hear = async (audio: Blob): Promise<string | null> => {
+    try {
+      const t = await api.transcribe(audio);
+      void api.discardAudio(t.audioId);
+      const text = spoken(t.text);
+      if (text === "") {
+        await sayThenIdle(NOT_CAUGHT);
+        return null;
+      }
+      return text;
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "not-installed") fail(e);
+      else await sayThenIdle(NOT_TRANSCRIBED);
+      return null;
+    }
+  };
+
+  // The update
+
+  const currentItem = (): number | null => {
+    const u = updateRef.current;
+    if (!u) return null;
+    const i = u.items.findIndex(
+      (it) => it.sentence === u.sentences[pos.current],
+    );
+    return i === -1 ? null : i;
+  };
+
+  const playUpdate = async (from: number) => {
+    const u = updateRef.current;
+    if (!u) return;
+    setShowUpdate(true);
+    setInUpdate(true);
+    for (let i = from; i < u.sentences.length; i++) {
+      pos.current = i;
+      setPlaying(i);
+      if (!(await say(u.sentences[i]!))) return; // stopped: the place is kept
+    }
+    setInUpdate(false);
+    setPlaying(null);
+    pos.current = 0;
+    setHeard(true);
+    void api.heard(u.until);
+    idle();
+  };
+
+  const onUpdateCommand = async (text: string) => {
+    const u = updateRef.current!;
+    const {
+      command: c,
+      index,
+      say: why,
+    } = await api.command(text, u.items, currentItem());
+    const item = index === undefined ? undefined : u.items[index];
+    switch (c.kind) {
+      case "next":
+        return playUpdate(pos.current + 1);
+      case "repeat":
+        return playUpdate(pos.current);
+      case "stop":
+        setInUpdate(false);
+        return idle();
+      case "enough":
+        setInUpdate(false);
+        setPlaying(null);
+        setHeard(true);
+        void api.heard(u.until);
+        return idle();
+      case "reply":
+      case "revise":
+      case "unblock":
+      case "option":
+      case "approve": {
+        if (!item) return sayThenIdle(why ?? NOT_GOT);
+        const request: ReplyRequest =
+          c.kind === "option"
+            ? { kind: "option", option: c.option }
+            : c.kind === "approve"
+              ? { kind: "approve" }
+              : { kind: c.kind, words: c.words };
+        return prepare(request, item);
+      }
+      case "tell-more": {
+        if (!item) return sayThenIdle(why ?? NOT_GOT);
+        const more = await api.tellMore(item);
+        if (await say(more.say)) await playUpdate(pos.current + 1);
+        return;
+      }
+      default:
+        setInUpdate(false);
+        return sayThenIdle(c.kind === "unrecognised" ? c.say : NOT_GOT);
+    }
+  };
+
+  const prepare = async (request: ReplyRequest, item: Item) => {
+    const prepared = await api.prepareReply(request, item);
+    if (!prepared.ok) return sayThenIdle(prepared.say);
+    await ask(prepared.say, {
+      kind: "reply",
+      action: prepared.action,
+      item,
+      request,
+    });
+  };
+
+  const onReplyAnswer = async (
+    text: string,
+    p: Extract<Purpose, { kind: "reply" }>,
+  ) => {
+    const { command: c } = await api.command(text, [], null);
+    if (c.kind === "yes") {
+      const result = await api.confirmReply(p.action);
+      if (result.say === "Sent.") {
+        setSent((s) => new Set(s).add(p.item.sentence));
+      }
+      if (await say(result.say)) await playUpdate(pos.current + 1);
+      return;
+    }
+    if (c.kind === "no" || c.kind === "cancel") {
+      if (await say("Okay. Nothing sent.")) await playUpdate(pos.current + 1);
+      return;
+    }
+    if (c.kind === "redo" && p.request.kind !== "option") {
+      return prepare(
+        p.request.kind === "approve"
+          ? p.request
+          : { kind: p.request.kind, words: c.words },
+        p.item,
+      );
+    }
+    await ask("I didn't get that. Say yes, no, or redo.", p);
+  };
+
+  // A ramble
+
+  const runRamble = async (audio: Blob) => {
+    const started = performance.now();
+    const abort = new AbortController();
+    setRows([]);
+    setLabel("Transcribing");
+    for await (const event of api.ramble(audio, abort.signal)) {
+      if (event.type === "error") {
+        setError(event.message);
+        return idle();
+      }
+      if (event.type === "transcription") {
+        if (spoken(event.text) === "") {
+          abort.abort();
+          void api.discardAudio(event.audioId);
+          return sayThenIdle(NOT_CAUGHT);
+        }
+        setRows([{ name: "transcription", ms: event.ms, output: event.text }]);
+        setLabel("Splitting");
+      } else if (event.type === "stage") {
+        const name = event.stage.replace("-", " ");
+        setRows((r) => [
+          ...r,
+          { name, ms: event.ms, output: summary(event.output) },
+        ]);
+        setLabel(NEXT_LABEL[event.stage] ?? "Drafting");
+      } else if (event.type === "drafting") {
+        const tokens = event.tokens.input + event.tokens.output;
+        setRows((r) => [
+          ...r,
+          {
+            name: "drafting",
+            ms: event.ms,
+            output: `${event.drafts.length} drafts · ${tokens} tokens`,
+          },
+        ]);
+        setStats((s) => ({ ...s, tokens }));
+      } else if (event.type === "say") {
+        setStats((s) => ({ ...s, toDraftsMs: performance.now() - started }));
+        if (event.ramble.phase === "failed") {
+          setRamble(event.ramble.drafts.length > 0 ? event.ramble : null);
+          answer.current = { kind: "ramble-answer" };
+          setError(event.say);
+          return idle();
+        }
+        setRamble(event.ramble);
+        setLabel("Ready to file");
+        return ask(event.say, { kind: "ramble-answer" });
+      }
+    }
+  };
+
+  const onRambleAnswer = async (text: string) => {
+    const result = await api.answerRamble(text);
+    setRamble(result.ramble);
+    if (result.say.trim().endsWith("?")) {
+      await ask(result.say, { kind: "ramble-answer" });
+    } else await sayThenIdle(result.say);
+  };
+
+  // Controls
+
+  const remember = () => {
+    const active = document.activeElement;
+    returnFocus.current =
+      active instanceof HTMLElement && active !== document.body
+        ? active
+        : startButton.current;
+  };
+
+  const talk = () => {
+    const now = phaseRef.current;
+    if (now === "working") return;
+    if (now === "listening") return void finishListening();
+    remember();
+    const next =
+      answer.current ??
+      (inUpdate.current
+        ? { kind: "update" as const }
+        : { kind: "ramble" as const });
+    speaker().stop();
+    void listen(next);
+  };
+
+  const play = () => {
+    const now = phaseRef.current;
+    if (now === "working" || now === "listening") return;
+    if (inUpdate.current && now === "speaking") return stop();
+    remember();
+    void playUpdate(pos.current);
+  };
+
+  /** Esc: stops speech or listening, keeps the update's place, sends nothing. */
+  const stop = () => {
+    speaker().stop();
+    recording.current?.then((r) => r.cancel()).catch(() => {});
+    recording.current = null;
+    answer.current = null;
+    setInUpdate(false);
+    if (phaseRef.current !== "working") idle();
+  };
+
+  const fileDrafts = () => {
+    const r = rambleRef.current;
+    if (!r || phaseRef.current !== "idle") return;
+    remember();
+    void ask(r.say, { kind: "ramble-answer" });
+  };
+
+  const dropDraft = (n: number) => {
+    if (phaseRef.current !== "idle") return;
+    remember();
+    setPhase("working");
+    void onRambleAnswer(`drop ${n}`).catch(fail);
+  };
+
+  const redoDraft = (n: number) => {
+    if (phaseRef.current !== "idle") return;
+    remember();
+    void listen({ kind: "ramble-answer", prefix: `redo ${n}:` });
+  };
+
+  useEffect(() => {
+    keys.current = { talk, play, stop };
+  });
+
+  // Gather the update on open; drafts kept from last time come back.
+  useEffect(() => {
+    const opened = performance.now();
+    api.repos().then(setRepos, fail);
+    api.update().then((u) => {
+      setUpdate(u);
+      // Catch up: open to the update gathered; with nothing watched there is nothing to time.
+      const ms = performance.now() - opened;
+      if (u.items.length > 0) setStats((s) => ({ ...s, catchUpMs: ms }));
+    }, fail);
+    api.pendingRamble().then(
+      (r) => r && setRamble(r),
+      () => {},
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      const t = e.target as HTMLElement | null;
+      const typing = t?.closest("input, textarea, [contenteditable]");
+      const control = t?.closest("button, a, summary, [role=button]");
+      if (typing) return;
+      if (e.key === "Escape") return keys.current?.stop();
+      if (e.key === " " && !control) {
+        e.preventDefault();
+        return keys.current?.talk();
+      }
+      if (e.key === "u" || e.key === "U") keys.current?.play();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Focus comes back to where the owner acted once an exchange ends.
+  useEffect(() => {
+    if (phase !== "idle") return;
+    const active = document.activeElement;
+    if (active && active !== document.body) return;
+    const back = returnFocus.current;
+    if (!back) return; // nothing to return to before the first exchange
+    (back.isConnected ? back : startButton.current)?.focus();
+  }, [phase]);
+
+  const listening = phase === "listening";
+  const countLine = update
+    ? heard
+      ? "Heard"
+      : update.items.length === 0 && repos?.length === 0
+        ? NO_REPOS
+        : update.countLine
+    : repos?.length === 0
+      ? NO_REPOS
+      : repos
+        ? `Checking ${repos.length} repos…`
+        : "Checking repos…";
+  const playingItem =
+    update && playing !== null
+      ? (update.items.find((i) => i.sentence === update.sentences[playing]) ??
+        null)
+      : null;
+  const side = ramble ? "drafts" : showUpdate && update ? "update" : null;
+  const stageNow = phase === "working" || listening ? label : null;
+
+  return (
+    <div className="ms" data-phase={phase} data-side={side ?? "none"}>
+      <header className="ms-header">
+        <h1 className="label ms-brand">Ramble</h1>
+        <p className="label ms-count" aria-live="polite">
+          {countLine}
+        </p>
+        <p className="label ms-keys" aria-hidden="true">
+          Space talk · U update · Esc stop
+        </p>
+      </header>
+
+      <div className="ms-body">
+        <StagePanel
+          open={panelOpen}
+          onToggle={() => setPanelOpen((o) => !o)}
+          rows={rows}
+          current={stageNow}
+        />
+
+        <main className="ms-main">
+          <button
+            type="button"
+            className="ms-visual"
+            aria-label="Voice visual"
+            aria-pressed={listening}
+            onClick={() => keys.current?.talk()}
+          >
+            {/* The rendered still holds the live visual's place (#31 brings the particles). */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- a fixed still, sized by CSS */}
+            <img src="/still/ring.webp" alt="" width={520} height={380} />
+          </button>
+
+          <div className="ms-controls">
+            <p className="ms-display" role="status">
+              {label && <span className="label ms-state">{label}</span>}
+              {display && !listening && phase !== "working" && (
+                <span className="ms-said">{display}</span>
+              )}
+            </p>
+            {error && (
+              <p className="ms-error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="ms-actions">
+              <button
+                ref={startButton}
+                type="button"
+                className="ms-button ms-primary"
+                data-listening={listening}
+                disabled={phase === "working"}
+                onClick={() => keys.current?.talk()}
+              >
+                {listening
+                  ? purposeKind === "ramble"
+                    ? "Stop and draft"
+                    : "Stop listening"
+                  : "Start a ramble"}
+                <kbd>Space</kbd>
+              </button>
+              <button
+                type="button"
+                className="ms-button"
+                disabled={!update || phase === "working" || listening}
+                onClick={() => keys.current?.play()}
+              >
+                {updatePlaying && phase === "speaking" ? "Stop" : "Play update"}
+                <kbd>U</kbd>
+              </button>
+            </div>
+          </div>
+        </main>
+
+        {side === "drafts" && ramble && (
+          <DraftsPanel
+            ramble={ramble}
+            busy={phase !== "idle"}
+            onFile={fileDrafts}
+            onDrop={dropDraft}
+            onRedo={redoDraft}
+          />
+        )}
+        {side === "update" && update && (
+          <UpdateList update={update} playing={playingItem} sent={sent} />
+        )}
+      </div>
+
+      <footer className="ms-footer">
+        <RepoStrip repos={repos} />
+        <StatsLine stats={stats} />
+      </footer>
+    </div>
+  );
+}

@@ -1,0 +1,378 @@
+/* The main screen, direction A "Orbit" (design-references/directions/29/a): the voice visual
+   leads; count line above, repo strip and stats below; stage rail on the left, drafts or the
+   update on the right (a sheet under the visual on phones). Values come from tokens.css. */
+
+.ms {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  min-height: 100dvh;
+}
+
+.ms-header,
+.ms-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  padding: var(--space-4) var(--gutter);
+}
+.ms-header {
+  border-bottom: var(--hairline) solid var(--line);
+}
+.ms-footer {
+  justify-content: space-between;
+  border-top: var(--hairline) solid var(--line);
+}
+
+.ms-brand {
+  font-weight: var(--weight-body);
+  color: var(--ink);
+}
+.ms-count {
+  flex: 1 1 16em;
+}
+.ms-keys {
+  display: none;
+}
+
+.ms-body {
+  display: grid;
+  grid-template-columns: 1fr;
+  align-content: start;
+  min-height: 0;
+}
+
+/* Stage rail: one row on phones, a hairline column from 768px */
+.ms-rail {
+  border-bottom: var(--hairline) solid var(--line);
+}
+.ms-rail-toggle {
+  min-height: var(--target);
+  width: 100%;
+  padding: 0 var(--gutter);
+  border: 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+.ms-rail-body {
+  padding: var(--space-4) var(--gutter);
+}
+.ms-stage-list {
+  display: grid;
+  gap: var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+.ms-stage-output {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.ms-main {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-height: 60dvh;
+  padding: var(--space-6) var(--gutter);
+  gap: var(--space-6);
+}
+
+.ms-visual {
+  place-self: center;
+  width: min(
+    100%,
+    520px
+  ); /* ui-lint-ignore: the still is 520px wide; the Orbit direction sizes the ring by it */
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: none;
+  cursor: pointer;
+}
+.ms-visual img {
+  display: block;
+  width: 100%;
+  height: auto;
+  mask-image: radial-gradient(closest-side, var(--ink) 80%, transparent);
+  transition: filter var(--duration-base) var(--ease-out);
+}
+/* Orange means "you're being heard", and only that */
+.ms-visual[aria-pressed="true"] img {
+  filter: sepia(1) saturate(4) hue-rotate(-18deg) brightness(0.95);
+}
+
+.ms-controls {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+.ms-display {
+  display: grid;
+  gap: var(--space-1);
+  min-height: var(--space-6);
+}
+.ms-state {
+  color: var(--ink);
+}
+[data-phase="listening"] .ms-state {
+  color: var(--accent);
+}
+.ms-said {
+  max-width: var(--measure);
+  font-size: var(--text-read);
+  color: var(--ink-muted);
+}
+.ms-error {
+  max-width: var(--measure);
+  color: var(--danger);
+}
+
+.ms-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.ms-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--target);
+  padding: 0 var(--space-6);
+  border: var(--hairline) solid var(--ink-muted);
+  border-radius: var(--radius-full);
+  background: none;
+  font-size: var(--text-md);
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+.ms-button:active {
+  transform: scale(var(--press-scale));
+}
+.ms-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.ms-primary {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--on-accent);
+}
+.ms-primary[data-listening="true"] {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+.ms-button kbd {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  opacity: 0.7;
+}
+
+/* Right column: drafts under review, or the update */
+.ms-panel {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  padding: var(--space-8) var(--gutter);
+  border-top: var(--hairline) solid var(--line);
+}
+.ms-panel ol {
+  display: grid;
+  gap: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+.ms-part {
+  display: grid;
+  gap: var(--space-3);
+}
+.ms-item {
+  padding-inline-start: var(--space-3);
+  border-inline-start: var(--hairline) solid transparent;
+  color: var(--ink-muted);
+}
+.ms-item a {
+  text-decoration: none;
+}
+.ms-item[aria-current="true"] {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.ms-sent {
+  color: var(--success);
+}
+.ms-review-title {
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+  font-size: var(--text-2xl);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+  margin-inline-start: var(--optical-display);
+}
+.ms-quote {
+  color: var(--ink-muted);
+}
+.ms-drafts {
+  border-top: var(--hairline) solid var(--line);
+}
+.ms-draft {
+  display: grid;
+  gap: var(--space-2);
+  padding-block: var(--space-4);
+  border-bottom: var(--hairline) solid var(--line);
+}
+.ms-draft-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+}
+.ms-draft-actions {
+  display: flex;
+}
+.ms-draft-actions button {
+  min-width: var(--target);
+  min-height: var(--target);
+  padding: 0 var(--space-2);
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+.ms-draft-title {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-body);
+}
+.ms-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+.ms-muted {
+  color: var(--ink-muted);
+}
+
+/* Footer: repo strip and stats line, both one small mono line */
+.ms-strip,
+.ms-strip-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+}
+.ms-strip-group {
+  padding: 0;
+  list-style: none;
+}
+.ms-focus .ms-repo {
+  color: var(--ink);
+}
+.ms-repo {
+  max-width: 14em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ms-repo:hover,
+.ms-repo:focus-visible {
+  max-width: none;
+}
+.ms-repo-failed {
+  color: var(--danger);
+}
+.ms-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+.ms-stat-wide {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  .ms-keys,
+  .ms-stat-wide {
+    display: inline;
+  }
+  .ms-body {
+    grid-template-columns: auto 1fr;
+    align-content: stretch;
+  }
+  .ms-body:has(.ms-panel) {
+    grid-template-columns: auto 1fr minmax(0, 520px);
+  }
+  .ms-rail {
+    width: var(--space-12);
+    border-bottom: 0;
+    border-inline-end: var(--hairline) solid var(--line);
+  }
+  .ms-rail[data-open="true"] {
+    width: 264px; /* ui-lint-ignore: the open stage rail width from the Orbit direction */
+  }
+  .ms-rail-toggle {
+    padding: var(--space-4) var(--space-3);
+  }
+  .ms-rail:not([data-open="true"]) .ms-rail-toggle {
+    writing-mode: vertical-rl;
+    height: auto;
+  }
+  .ms-rail:not([data-open="true"]) .ms-rail-current {
+    display: none;
+  }
+  .ms-main {
+    min-height: 0;
+  }
+  .ms-panel {
+    border-top: 0;
+    border-inline-start: var(--hairline) solid var(--line);
+    max-height: calc(100dvh - var(--space-24) - var(--space-6));
+    overflow-y: auto;
+  }
+}
+
+/* Hover and press on every control: colour or transform only, never size */
+.ms-button:hover {
+  background: var(--surface-raised);
+}
+.ms-primary:hover {
+  border-color: var(--ink-muted);
+  background: var(--ink-muted);
+}
+.ms-primary[data-listening="true"]:hover {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--bg);
+}
+.ms-rail-toggle,
+.ms-draft-actions button {
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+.ms-rail-toggle:hover,
+.ms-draft-actions button:hover {
+  color: var(--ink);
+}
+.ms-rail-toggle:active,
+.ms-draft-actions button:active,
+.ms-visual:active {
+  transform: scale(var(--press-scale));
+}
+.ms-visual {
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+.ms-visual:not([aria-pressed="true"]):hover img {
+  filter: brightness(1.15);
+}
+.ms-part h2 {
+  font-weight: var(--weight-body);
+}

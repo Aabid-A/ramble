@@ -1,5 +1,7 @@
 # Directions for #29: main screen and How it works
 
+The owner picked **A. Orbit** in #38. The build (#30) kept `a/` and `shared/` and deleted `b/`; the table below still describes both.
+
 Two options for the owner to pick from. Both use the same ramble, copy and
 tokens (`src/styles/tokens.css`), so only the direction changes.
 
