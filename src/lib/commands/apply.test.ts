@@ -33,7 +33,7 @@ describe("applySettingsCommand", () => {
   it("mutes a repo, dropping its pin", async () => {
     await applySettingsCommand({ kind: "watch", repo: radar }, store);
     expect(
-      await applySettingsCommand({ kind: "unwatch", repo: radar }, store),
+      await applySettingsCommand({ kind: "mute", repo: radar }, store),
     ).toEqual({
       say: "Muted radar.",
     });

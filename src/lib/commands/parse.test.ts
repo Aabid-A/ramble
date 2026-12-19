@@ -39,7 +39,7 @@ describe("commands", () => {
     expect(parse("Revise: make the sweep slower.")).toEqual({
       kind: "revise",
       target: current,
-      words: "make the sweep slower.",
+      words: "make the sweep slower",
     });
     expect(parse("reply, looks good to me")).toMatchObject({
       kind: "reply",
@@ -115,11 +115,11 @@ describe("commands", () => {
       repo: radar,
     });
     expect(parse("stop watching the CV")).toEqual({
-      kind: "unwatch",
+      kind: "mute",
       repo: cv,
     });
     expect(parse("mute air mouse")).toEqual({
-      kind: "unwatch",
+      kind: "mute",
       repo: airmouse,
     });
     expect(parse("watch portfolio")).toMatchObject({ kind: "watch" });
@@ -130,6 +130,16 @@ describe("commands", () => {
     expect(parse("focus on the hand thing, radar and cv")).toEqual({
       kind: "focus",
       repos: [airmouse, radar, cv],
+    });
+  });
+
+  it("ignores a nickname of a repo that is not in the list", () => {
+    const text = "watch the old thing";
+    const stale = { "the old thing": "gone-repo" };
+    expect(parse(text, { nicknames: stale })).toEqual({
+      kind: "ramble",
+      text,
+      forced: false,
     });
   });
 

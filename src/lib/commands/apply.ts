@@ -1,19 +1,22 @@
 import { formatRepoRef, refMatches, type RepoRef, type Store } from "../store";
 import type { ParseResult, SettingsCommand } from "./types";
 
+// Keyed by the union, so a kind added to SettingsCommand fails to compile until listed here.
+const settingsKinds: Record<SettingsCommand["kind"], true> = {
+  watch: true,
+  mute: true,
+  focus: true,
+  "focus-off": true,
+  nickname: true,
+  correction: true,
+  "history-on": true,
+  "history-off": true,
+};
+
 export function isSettingsCommand(
   command: ParseResult,
 ): command is SettingsCommand {
-  return [
-    "watch",
-    "unwatch",
-    "focus",
-    "focus-off",
-    "nickname",
-    "correction",
-    "history-on",
-    "history-off",
-  ].includes(command.kind);
+  return command.kind in settingsKinds;
 }
 
 const without = (list: RepoRef[], repo: RepoRef) =>
@@ -48,7 +51,7 @@ export async function applySettingsCommand(
         mutes: without(s.mutes, command.repo),
       }));
       return { say: `Watching ${formatRepoRef(command.repo)}.` };
-    case "unwatch":
+    case "mute":
       await store.updateSettings((s) => ({
         ...s,
         pins: without(s.pins, command.repo),

@@ -28,7 +28,7 @@ export function resolveRepo(
   for (const [nickname, target] of Object.entries(nicknames)) {
     if (!said.includes(squash(nickname))) continue;
     const ref = parseRepoRef(target);
-    if (ref) return repos.find((repo) => refMatches(ref, repo)) ?? ref;
+    if (ref) return repos.find((repo) => refMatches(ref, repo)) ?? null;
   }
 
   const whole = repos.filter((repo) => squash(repo.name) === heard);

@@ -57,8 +57,10 @@ function numbers(text: string): number[] {
   return (text.toLowerCase().match(new RegExp(NUM, "g")) ?? []).map(toNumber);
 }
 
-/** The words after a command, without the trailing full stop whisper adds. */
 const clean = (words: string) => words.trim().replace(/\s+/g, " ");
+
+/** The words after a command, without the full stop whisper adds at the end. */
+const spoken = (words: string) => clean(words).replace(/\.+$/, "");
 
 /**
  * Reads one cleaned transcription as a command or a ramble. Commands are
@@ -136,7 +138,7 @@ function matchCommand(heard: string, repo: RepoOf): Command | null {
   ).exec(heard);
   if (answer?.[1] && answer[3]) {
     const at = target(answer[2], repo);
-    const words = clean(answer[3]);
+    const words = spoken(answer[3]);
     const verb = answer[1].toLowerCase();
     if (!at) return null;
     if (verb === "reply") return { kind: "reply", target: at, words };
@@ -152,7 +154,7 @@ function matchCommand(heard: string, repo: RepoOf): Command | null {
     return {
       kind: "redo",
       number: redo[1] ? toNumber(redo[1].toLowerCase()) : null,
-      words: clean(redo[2]),
+      words: spoken(redo[2]),
     };
   }
 
@@ -164,7 +166,7 @@ function matchCommand(heard: string, repo: RepoOf): Command | null {
   const watch = /^(watch|stop watching|mute)\s+(.+?)[.!?]*$/i.exec(heard);
   if (watch?.[1] && watch[2]) {
     const found = repo(watch[2]);
-    const kind = watch[1].toLowerCase() === "watch" ? "watch" : "unwatch";
+    const kind = watch[1].toLowerCase() === "watch" ? "watch" : "mute";
     return found && { kind, repo: found };
   }
 

@@ -32,7 +32,7 @@ export type Command =
   | { kind: "drop"; numbers: number[] }
   /** `number` is null when redoing the read-back in front of the owner. */
   | { kind: "redo"; number: number | null; words: string }
-  | { kind: "watch" | "unwatch"; repo: RepoRef }
+  | { kind: "watch" | "mute"; repo: RepoRef }
   | { kind: "focus"; repos: RepoRef[] }
   | { kind: "nickname"; repo: RepoRef; nickname: string }
   /** "no I said X": the caller supplies the word that was misheard. */
@@ -41,7 +41,7 @@ export type Command =
 /** Commands that change `~/.ramble/` at once, with no yes. */
 export type SettingsCommand =
   | { kind: "focus-off" | "history-on" | "history-off" }
-  | Extract<Command, { kind: "watch" | "unwatch" }>
+  | Extract<Command, { kind: "watch" | "mute" }>
   | Extract<Command, { kind: "focus" | "nickname" | "correction" }>;
 
 export type ParseResult =
