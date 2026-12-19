@@ -1,8 +1,10 @@
 // Cleaning: the first code stage after transcription. Applies the owner's
 // corrections, then drops stutters, fillers and repeated words, reporting each
 // change as an event. See docs/learn/cleaning.md.
+import { readNumber } from "@/lib/spoken-numbers";
+
 import { runStage, type Clock, type StageResult } from "./stage";
-import { stopWords, wordsOf } from "./text";
+import { capitalise, stopWords, wordsOf } from "./text";
 
 /** The part of the vocabulary cleaning reads: heard → meant. */
 export type Corrections = Record<string, string>;
@@ -194,6 +196,8 @@ function isFillerLike(tokens: Token[], i: number): boolean {
   const previous = tokens[i - 1];
   const next = tokens[i + 1];
   if (!next || sentenceEnd.test(token.trail)) return false;
+  // "like ten seconds" means about ten seconds: kept, commas or not.
+  if (readNumber([keyOf(next)], 0) !== null) return false;
   if (token.trail.includes(",") || previous?.trail.endsWith(",")) return true;
   if (previous && likeKept.has(keyOf(previous).replace(/ /g, ""))) return false;
   if (comparisonNext.has(keyOf(next))) return false;
@@ -267,7 +271,7 @@ function render(tokens: Token[]): string {
   return tokens
     .map((token, i) => {
       const core = startsSentence(tokens, i)
-        ? token.core.charAt(0).toUpperCase() + token.core.slice(1)
+        ? capitalise(token.core)
         : token.core;
       return token.lead + core + token.trail;
     })

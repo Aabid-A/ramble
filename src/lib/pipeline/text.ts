@@ -40,6 +40,16 @@ export const genericSeeds = new Set(
   ).split(" "),
 );
 
+/** First letter upper case: the start of a sentence or segment. */
+export function capitalise(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Two decimals, the precision scores are shown and compared at. */
+export function round(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
 /** A light stem so "papers", "paper" and "highlighting", "highlight" meet. */
 export function stem(word: string): string {
   if (word.length <= 4) return word;
@@ -51,7 +61,7 @@ export function stem(word: string): string {
   return word;
 }
 
-export function levenshtein(a: string, b: string): number {
+function levenshtein(a: string, b: string): number {
   let previous = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
     const current = [i];

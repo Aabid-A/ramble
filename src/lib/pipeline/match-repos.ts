@@ -7,6 +7,7 @@ import { runStage, type Clock, type StageResult } from "./stage";
 import {
   compact,
   genericSeeds,
+  round,
   similarity,
   soundCode,
   stem,
@@ -230,8 +231,6 @@ function seedEvidence(
     ];
   });
 }
-
-const round = (n: number) => Math.round(n * 100) / 100;
 
 /** Every candidate's score for one text, best first. */
 export function scoreRepos(

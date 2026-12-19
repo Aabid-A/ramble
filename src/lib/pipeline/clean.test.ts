@@ -30,6 +30,16 @@ describe("clean", () => {
     );
   });
 
+  it("keeps 'like' before a number, where it means about", () => {
+    expect(text("It takes like four seconds.")).toBe(
+      "It takes like four seconds.",
+    );
+    expect(text("After a node drops, like ten seconds.")).toBe(
+      "After a node drops, like ten seconds.",
+    );
+    expect(text("It's like 20 papers.")).toBe("It's like 20 papers.");
+  });
+
   it("keeps 'you know' in a question", () => {
     expect(text("Do you know why it fails?")).toBe("Do you know why it fails?");
   });

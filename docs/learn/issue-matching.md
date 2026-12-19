@@ -53,5 +53,8 @@ colours." matches #146 because 146 is open in radar.
 ## Where the code lives
 
 `src/lib/pipeline/match-issues.ts`. `matchIssues(segments, repoMatches,
-openIssues)` searches the picked repo, or the top candidate of a close segment,
-and returns the matched issue or null, the reason and the top three titles.
+openIssues)` searches the picked repo, or, for a close segment, every repo tied
+at the top score. A number open in two tied repos matches neither. It returns
+the matched issue with its repo, or null, the reason and the top three titles.
+Spoken numbers are read by `src/lib/spoken-numbers.ts`, which command parsing
+uses too.

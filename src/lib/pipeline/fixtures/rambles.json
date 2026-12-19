@@ -59,7 +59,7 @@
     {
       "id": "sandbox-then-crowd",
       "transcription": "Uh, herdr sandbox, I want a, a script that resets the sandbox every morning. Also crowd computer, the leader election takes way too long after a node drops, like ten seconds.",
-      "cleaned": "Herdr sandbox, I want a script that resets the sandbox every morning. Also crowd computer, the leader election takes way too long after a node drops ten seconds.",
+      "cleaned": "Herdr sandbox, I want a script that resets the sandbox every morning. Also crowd computer, the leader election takes way too long after a node drops, like ten seconds.",
       "segments": [
         {
           "text": "Herdr sandbox, I want a script that resets the sandbox every morning.",
@@ -67,7 +67,7 @@
           "status": "clear"
         },
         {
-          "text": "Crowd computer, the leader election takes way too long after a node drops ten seconds.",
+          "text": "Crowd computer, the leader election takes way too long after a node drops, like ten seconds.",
           "repo": "Aabid-A/crowd-computer",
           "status": "clear"
         }

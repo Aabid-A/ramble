@@ -7,6 +7,7 @@ import {
   type Nicknames,
 } from "./match-repos";
 import { runStage, type Clock, type StageResult } from "./stage";
+import { capitalise } from "./text";
 
 export type SplittingEvent =
   | { type: "sentence"; index: number; text: string; repo: string | null }
@@ -34,10 +35,6 @@ const kept = /^(?:and\s+)?(?:another\s+thing|one\s+more\s+thing)\b/i;
 const inside =
   /(,\s*(?:and\s+also|oh\s+also|also)\b|,?\s+oh\s+and\b|,?\s+(?:and\s+)?another\s+thing\b|,?\s+one\s+more\s+thing\b)/i;
 
-function capitalise(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
 function sentencesOf(text: string): string[] {
   return (text.match(/[^.?!]+[.?!]*/g) ?? [])
     .map((sentence) => sentence.trim())
@@ -54,21 +51,23 @@ function piecesOf(sentence: string): Piece[] {
     if (opener && rest.length > opener[0].length) {
       cue = opener[0].replace(/[\s,:]+$/, "").toLowerCase();
       rest = capitalise(rest.slice(opener[0].length));
-    } else if (kept.test(rest)) {
-      cue = kept.exec(rest)?.[0].toLowerCase() ?? cue;
+    }
+    const keptCue = kept.exec(rest);
+    if (keptCue) {
+      cue = keptCue[0].toLowerCase();
       rest = capitalise(rest);
     }
     // Look for the next cue past the one this piece opens with.
-    const skip = kept.exec(rest)?.[0].length ?? 0;
+    const skip = keptCue?.[0].length ?? 0;
     const found = inside.exec(rest.slice(skip));
-    const next = found && { index: found.index + skip };
-    if (!next || next.index === 0) {
+    const at = found ? found.index + skip : 0;
+    if (at === 0) {
       pieces.push({ text: rest, cue });
       return pieces;
     }
-    const before = rest.slice(0, next.index).replace(/[\s,]+$/, "");
+    const before = rest.slice(0, at).replace(/[\s,]+$/, "");
     pieces.push({ text: before.endsWith(".") ? before : `${before}.`, cue });
-    rest = rest.slice(next.index).replace(/^[\s,]+/, "");
+    rest = rest.slice(at).replace(/^[\s,]+/, "");
     cue = null;
   }
 }

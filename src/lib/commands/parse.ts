@@ -1,3 +1,5 @@
+import { NUMBER_WORDS } from "@/lib/spoken-numbers";
+
 import { resolveRepo } from "./repo-names";
 import type {
   BareKind,
@@ -9,18 +11,6 @@ import type {
 
 export const DIDNT_GET_THAT = "I didn't get that. Say next, repeat, or reply.";
 
-const NUMBER_WORDS: Record<string, number> = {
-  one: 1,
-  two: 2,
-  three: 3,
-  four: 4,
-  five: 5,
-  six: 6,
-  seven: 7,
-  eight: 8,
-  nine: 9,
-  ten: 10,
-};
 const NUM = `(?:\\d+|${Object.keys(NUMBER_WORDS).join("|")})`;
 const NUM_LIST = `${NUM}(?:\\s*,?\\s*(?:and\\s+)?${NUM})*`;
 // "that", "number 3", "item 3", "the radar one". Lazy so a colon after it ends it.

@@ -39,5 +39,3 @@ export function runCodeStages(
   );
   return { cleaning, splitting, repoMatching, issueMatching };
 }
-
-export type CodeStages = ReturnType<typeof runCodeStages>;

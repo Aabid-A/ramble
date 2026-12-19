@@ -55,7 +55,7 @@ describe("matchIssues", () => {
       type: "number",
       segment: 0,
       said: 146,
-      open: false,
+      open: [],
     });
   });
 
@@ -91,19 +91,63 @@ describe("matchIssues", () => {
     });
   });
 
-  it("searches the top repo of a close segment", () => {
-    const close: RepoMatch = {
+  describe("a close segment", () => {
+    // Two repos tied at the top score, as "herdr" ties herdr-config and
+    // herdr-sandbox. No tied pair of the owner's repos has open issues today,
+    // so these repos and issues are made up.
+    const tiedIssues = {
+      "owner/herdr-config": [{ number: 3, title: "Keys for splitting panes" }],
+      "owner/herdr-sandbox": [
+        { number: 3, title: "Reset the sandbox nightly" },
+        { number: 7, title: "Show blocked agents in the sidebar" },
+      ],
+      "owner/radar": [
+        { number: 9, title: "Show blocked agents in the sidebar" },
+      ],
+    };
+    const tied: RepoMatch = {
       segment: 0,
       repo: null,
       status: "close",
-      top: [{ repo: "owner/radar", score: 0.4, evidence: [] }],
+      top: [
+        { repo: "owner/herdr-config", score: 0.33, evidence: [] },
+        { repo: "owner/herdr-sandbox", score: 0.33, evidence: [] },
+        { repo: "owner/radar", score: 0.1, evidence: [] },
+      ],
     };
-    expect(
-      matchIssues(["issue 163"], [close], openIssues).output[0],
-    ).toMatchObject({ repo: "owner/radar", issue: { number: 163 } });
+    const closeMatch = (text: string) =>
+      matchIssues([text], [tied], tiedIssues).output[0];
+
+    it("searches every repo tied at the top, not only the first by name", () => {
+      expect(
+        closeMatch("Herdr should show blocked agents in the sidebar."),
+      ).toMatchObject({
+        searched: ["owner/herdr-config", "owner/herdr-sandbox"],
+        issue: { repo: "owner/herdr-sandbox", number: 7 },
+        reason: "title",
+      });
+      expect(closeMatch("herdr issue 7")).toMatchObject({
+        issue: { repo: "owner/herdr-sandbox", number: 7 },
+        reason: "number",
+      });
+    });
+
+    it("matches no number that is open in two tied repos", () => {
+      const result = matchIssues(["herdr issue 3"], [tied], tiedIssues);
+      expect(result.output[0].issue).toBeNull();
+      expect(result.events).toContainEqual({
+        type: "number",
+        segment: 0,
+        said: 3,
+        open: ["owner/herdr-config", "owner/herdr-sandbox"],
+      });
+    });
   });
 
   it("finds nothing for a segment with no repo", () => {
-    expect(match("issue 15", null)).toMatchObject({ repo: null, issue: null });
+    expect(match("issue 15", null)).toMatchObject({
+      searched: [],
+      issue: null,
+    });
   });
 });
