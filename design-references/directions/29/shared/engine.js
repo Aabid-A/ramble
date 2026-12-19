@@ -78,6 +78,11 @@ function phase(state, p) {
   return { amp, heat, m, c, speak, label, p };
 }
 
+// hologram particles are ink: orange only while the fade from listening is still running
+const holoHot = (q, ph) => q.j < cl((ph.heat - EMBER) / (1 - EMBER)) * 0.93;
+// the motion frames open the review panel as the ring settles (0 before p=4.8, 1 from p=5.6)
+const reviewIn = (state, ph) => (state === "review" ? 1 : state === "motion" ? sm(((ph.p || 0) - 4.8) / 0.8) : 0);
+
 function makeParticles(n, seed) {
   const r = rng(seed), out = [];
   for (let i = 0; i < n; i++) out.push({ i, u: r() * TAU, v: r() * TAU, j: r(), j2: r(), j3: r(), j4: r() });
@@ -213,3 +218,31 @@ function howStageList() {
     ? `<nav class="hb" style="padding:16px 16px 8px"><div class="mono i40" style="margin-bottom:8px">Stages</div><div class="ht">${rows}</div></nav>`
     : `<aside class="hr" style="flex:0 0 264px;padding:28px 24px;align-self:stretch;min-height:calc(100vh - 56px)"><div class="mono i40" style="margin-bottom:10px">Stages</div><div class="ht">${rows}</div></aside>`;
 }
+
+// the update while it plays: the full list stays on screen, the item being read is marked (spec templates)
+const UPDATE = [
+  ["Needs you", [
+    "1. airmouse: PR 28, ‘Add pinch to click’, is waiting for your review.",
+    "2. radar: plan PR 9 has 2 decisions for you.",
+    "3. minaara-landing: CI is failing on main.",
+  ]],
+  ["In flight", [
+    "ramble: an agent is working on issue 33, ‘Show the update’.",
+    "airmouse: an agent is working on issue 30, ‘Fit the hand range’.",
+  ]],
+  ["Done", [
+    "radar: merged ‘Slow the sweep’.", "cv: merged ‘Fix the dates’.", "ramble: merged ‘Speak sentences with macOS say’.",
+    "herdr-mods: merged ‘Status band colours’.", "portfolio-website: merged ‘Add a case study’.", "dotfiles: merged ‘Shorter prompt’.",
+    "ramble: merged ‘Run the UI checks in CI’.",
+  ]],
+];
+function updatePart(k, first = k === 0) {
+  const [name, items] = UPDATE[k];
+  const rows = items.map((t, i) => {
+    const now = k === 0 && i === 0;
+    const color = now ? "var(--ink)" : k === 2 ? "var(--ink-40)" : "var(--ink-60)";
+    return `<div style="padding:${k === 2 ? "3px 0" : "6px 0"};font-size:16px;line-height:1.45;color:${color}">${now ? '<span class="mark"></span>' : ""}${t}</div>`;
+  }).join("");
+  return `<div class="row ht" style="justify-content:space-between;height:34px;margin-top:${first ? 0 : 10}px"><span class="mono i80">${name}</span><span class="mono i40">${items.length}</span></div>${rows}`;
+}
+const updateList = () => [0, 1, 2].map(updatePart).join("");

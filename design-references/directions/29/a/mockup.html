@@ -58,7 +58,7 @@ function orbitMorph(parts, ring, view, ph, t, L) {
       x = lerp(x, n.x + px + (q.j2 - 0.5) * 3, ck); y = lerp(y, n.y + py + (q.j4 - 0.5) * 3, ck);
       a = lerp(a, 0.55, ck);
     }
-    return { x, y, a, hot: q.j < ph.heat * 0.85 + 0.08, s: 1.3 };
+    return { x, y, a, hot: holoHot(q, ph), s: 1.3 };
   });
   return { pts: out, heads };
 }
@@ -68,8 +68,10 @@ function layoutA(state, ph) {
   const countH = MOBILE ? 56 : 0, row = MOBILE ? top + countH : top;
   const railOpen = state === "split" && !MOBILE;
   const railW = MOBILE ? 0 : railOpen ? 264 : 48;
-  const review = state === "review";
-  const panelW = review && !MOBILE ? 520 : 0;
+  const rv = reviewIn(state, ph), review = rv > 0.02, speaking = state === "speaking";
+  // the right column holds the drafts in review and the update list while it plays
+  const side = review || speaking;
+  const panelW = MOBILE ? 0 : speaking ? 520 : 520 * rv;
   let html = "";
 
   // header: the mark and the count line (on phones the stats line, with the count line below it in every state)
@@ -99,10 +101,10 @@ function layoutA(state, ph) {
   // where the voice visual sits
   let vis;
   if (MOBILE) {
-    vis = review ? { cx: W / 2, cy: 212, S: 56 } : state === "split" ? { cx: W / 2, cy: 270, S: 72 } : { cx: W / 2, cy: 350, S: 100 };
+    vis = side ? { cx: W / 2, cy: 212, S: 56 } : state === "split" ? { cx: W / 2, cy: 270, S: 72 } : { cx: W / 2, cy: 350, S: 100 };
   } else {
-    const left = railW, right = W - panelW;
-    vis = { cx: (left + right) / 2 + (railOpen ? 30 : 0), cy: review ? 400 : 360, S: review ? 135 : railOpen ? 150 : 178 };
+    const left = railW, right = W - panelW, k = speaking ? 1 : rv;
+    vis = { cx: (left + right) / 2 + (railOpen ? 30 : 0), cy: lerp(360, 400, k), S: railOpen ? 150 : lerp(178, 135, k) };
   }
 
   // the bottom-left block: state, display line, actions
@@ -116,19 +118,31 @@ function layoutA(state, ph) {
       <p class="read i60" style="margin:16px 0 22px;${MOBILE ? "font-size:16px" : ""}">…${DATA.transcript}</p>
       <button class="pill solid">Stop and draft${MOBILE ? "" : " <kbd>Space</kbd>"}</button></div>`;
   } else if (state === "speaking") {
-    // the update playing: the part as the display line, the sentence Ramble is saying under it
-    html += `<div class="abs" style="${bl}"><h1 class="display" style="font-size:${MOBILE ? 48 : 96}px">Needs you</h1>
-      <p class="read i80" style="margin:16px 0 22px;${MOBILE ? "font-size:16px" : ""}">${DATA.spoken}</p>
-      <button class="pill">Stop${MOBILE ? "" : " <kbd>Esc</kbd>"}</button></div>`;
+    // the update playing: the part as the display line; the full list sits in the right column (a sheet on phones)
+    if (!MOBILE) html += `<div class="abs" style="${bl}"><h1 class="display" style="font-size:96px">Needs you</h1>
+      <button class="pill" style="margin-top:24px">Stop <kbd>Esc</kbd></button></div>`;
   } else if (state === "split" || state === "motion") {
     const label = state === "split" ? "Matching repos" : ph.label;
-    html += `<div class="abs" style="${bl}"><div class="mono i60" style="margin-bottom:12px">${state === "split" ? "Stage 4 of 7 · 3 segments" : "&nbsp;"}</div>
-      <h1 class="display" style="font-size:${MOBILE ? 44 : 72}px">${label}</h1>
-      ${ph.speak > 0.05 ? `<p class="read i80" style="margin:14px 0 0;opacity:${sm((ph.speak - 0.05) / 0.4)}">“${DATA.readback}”</p>` : ""}</div>`;
+    html += `<div class="abs" style="${bl};opacity:${1 - rv}"><div class="mono i60" style="margin-bottom:12px">${state === "split" ? "Stage 4 of 7 · 3 segments" : "&nbsp;"}</div>
+      <h1 class="display" style="font-size:${MOBILE ? 44 : 72}px">${label}</h1></div>`;
+  }
+
+  // the drafts form during the motion frames: three small card outlines right of where the ring stood
+  let nodes = null;
+  if (state === "motion") {
+    const v0 = { cx: (railW + W) / 2, cy: 360, S: 178 };
+    nodes = [0, 1, 2].map((k) => ({ x: v0.cx + v0.S * 1.95, y: v0.cy - 120 + k * 84, w: 120, h: 64 }));
+  }
+
+  // the update list while it plays
+  if (speaking) {
+    html += MOBILE
+      ? `<section class="abs ht" style="left:0;right:0;top:${row + 168}px;bottom:0;padding:20px 16px 0;background:var(--bg);overflow:hidden">
+           <div class="row" style="justify-content:space-between;margin-bottom:16px"><h1 class="display" style="font-size:44px">Needs you</h1><button class="pill">Stop</button></div>${updateList()}</section>`
+      : `<section class="abs hl" style="right:0;top:${top}px;bottom:${foot}px;width:${panelW}px;padding:28px 40px 24px;overflow:hidden">${updateList()}</section>`;
   }
 
   // review panel: the one element that gets room
-  let nodes = null;
   if (review) {
     const cards = DATA.drafts.map((d) => `<article class="ht" style="padding:${MOBILE ? 12 : 14}px 0 ${MOBILE ? 16 : 18}px">
       <div class="row" style="justify-content:space-between;height:32px"><span class="mono i60">${d.n} · ${d.repo} · ${d.kind}</span>
@@ -142,11 +156,8 @@ function layoutA(state, ph) {
     html += MOBILE
       ? `<section class="abs ht" style="left:0;right:0;top:${row + 168}px;bottom:0;padding:20px 16px 0;background:var(--bg)">${head}${cards}</section>
          <div class="abs" style="left:0;right:0;bottom:0;padding:0 16px 16px;background:var(--bg)">${footer}</div>`
-      : `<section class="abs hl" style="right:0;top:${top}px;bottom:${foot}px;width:${panelW}px;padding:28px 40px 24px;display:flex;flex-direction:column">
+      : `<section class="abs hl" style="right:0;top:${top}px;bottom:${foot}px;width:520px;padding:28px 40px 24px;display:flex;flex-direction:column;opacity:${rv};transform:translateX(${(1 - rv) * 520}px);background:var(--bg)">
          ${head}<div style="flex:1">${cards}</div>${footer}</section>`;
-  } else if (state === "motion") {
-    // where the drafts form during the motion frames: three small card outlines to the right of the ring
-    nodes = [0, 1, 2].map((k) => ({ x: vis.cx + vis.S * 1.95, y: vis.cy - 120 + k * 84, w: 120, h: 64 }));
   }
   return { html, vis, nodes };
 }
