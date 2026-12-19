@@ -10,12 +10,39 @@ When a rule stops mattering, delete it.
 
 ## Project rules
 
-<!-- Your judgement-call rules. Examples:
-- Domain terms in code match GLOSSARY.md exactly.
-- Entry points (routes, handlers, jobs) orchestrate; services own the logic.
-- Every new service has a test through its public interface.
-- Errors are handled where they can be acted on; never swallowed silently.
--->
+Already enforced, so not repeated here: strict TypeScript (`tsconfig.json`),
+the Next.js and TypeScript lint rules (`eslint.config.mjs`), Prettier
+formatting, and unit tests (`vitest`). All run in `scripts/check.sh`.
+
+**Types**
+- No `any` and no `as` casts to silence the compiler. Parse outside data
+  (`gh` output, request bodies, file contents) into a typed shape at the edge,
+  then pass the typed value inward.
+- Model closed sets as string unions, not free strings.
+
+**Server and client**
+- Components are server components by default. Add `"use client"` only for state,
+  effects or browser APIs, and keep that component as small as it can be.
+- Browser code never imports server-only modules and never sees secrets.
+
+**Side effects**
+- Anything that shells out (`gh`, local binaries), reads or writes files or
+  calls the network lives in `src/lib` modules, not in components. Route
+  handlers and server actions call them.
+- Run binaries with `execFile` and an argument array, never a shell string
+  built from user or voice input.
+- Wrap each external call once, with a typed result, so tests can replace it.
+
+**Errors**
+- Handle an error where something can be done about it. Otherwise let it
+  propagate; never swallow it with an empty `catch`.
+- Failures a person can act on (`gh` missing, not signed in, repo not found)
+  reach the UI as a plain message with the next step.
+- Never log tokens or full command output that might contain them.
+
+**Other**
+- Domain terms in code match `GLOSSARY.md` exactly.
+- Every new `src/lib` module has a test through its public interface.
 
 ## Earn every line
 
