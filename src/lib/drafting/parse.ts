@@ -35,9 +35,6 @@ export function parseDrafts(
   }
   const known = new Set(repos.map((r) => r.fullName));
   const ids = new Set(segments.map((s) => s.id));
-  const issues = new Set(
-    segments.flatMap((s) => (s.issue ? [s.issue.number] : [])),
-  );
   const drafts = json.drafts.slice(0, maxDrafts).map((item): Draft => {
     if (!isRecord(item)) throw new ParseError("draft is not an object");
     const { repo, commentOnIssue, title, problem, wanted, limits } = item;
@@ -64,8 +61,16 @@ export function parseDrafts(
       throw new ParseError("draft has no repo and no options");
     }
     if (commentOnIssue !== null) {
-      if (typeof commentOnIssue !== "number" || !issues.has(commentOnIssue)) {
+      // The issue belongs to the repo its segment was matched to, so a
+      // comment must come from a merged segment and name that same repo.
+      const owner = segments.find(
+        (s) => s.issue?.number === commentOnIssue && segmentIds.includes(s.id),
+      );
+      if (typeof commentOnIssue !== "number" || !owner) {
         throw new ParseError("draft comments on an issue that was not offered");
+      }
+      if (owner.repo === null || repo !== owner.repo) {
+        throw new ParseError("draft comments on an issue in another repo");
       }
     }
     return {
