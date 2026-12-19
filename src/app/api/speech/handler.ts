@@ -1,7 +1,11 @@
 // Turns one HTTP request into one spoken sentence. The page asks for sentences
-// one at a time, so the first is ready before the rest are rendered.
+// one at a time. Whether the first is ready before the rest is not measured yet.
 
-import { SpeechError, type Speech } from "@/lib/speech/speech";
+import {
+  SpeechError,
+  type Speech,
+  type SpeechErrorCode,
+} from "@/lib/speech/speech";
 
 export async function handleSpeech(
   request: Request,
@@ -38,6 +42,10 @@ async function readSentence(request: Request): Promise<string | undefined> {
   return typeof body.sentence === "string" ? body.sentence : undefined;
 }
 
-function failure(status: number, code: string, message: string): Response {
+function failure(
+  status: number,
+  code: SpeechErrorCode,
+  message: string,
+): Response {
   return Response.json({ error: code, message }, { status });
 }
