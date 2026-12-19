@@ -1,0 +1,3 @@
+#!/bin/sh
+# A stand-in for the GitHub CLI so the UI checks always see the same screen: signed in, no repos.
+echo '[]'

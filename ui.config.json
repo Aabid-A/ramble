@@ -1,5 +1,5 @@
 {
-  "serve": { "command": "npm run build && npm run preview -- --port 4173", "url": "http://localhost:4173" },
+  "serve": { "command": "npm run build && PATH=\"$PWD/tests/e2e/fakes:$PATH\" HOME=\"$PWD/.artifacts/ui-home\" npm run preview -- --port 4173", "url": "http://localhost:4173" },
   "routes": ["/"],
   "widths": [375, 768, 1280],
   "themes": ["dark"],

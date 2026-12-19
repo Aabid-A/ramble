@@ -1,0 +1,357 @@
+// The main screen end to end: the real page and its audio in Chromium, a fake
+// microphone, and the routes faked where they would call gh, whisper, `say` and
+// the model. Each test records what Ramble spoke and what it asked GitHub to do.
+import { expect, test, type Page, type Route } from "@playwright/test";
+
+const T0 = "Since 07:40 yesterday: 1 need you, 0 in flight, 0 done.";
+const ITEM = "1. radar: PR 14, 'Sweep', is waiting for your review.";
+const END = "That's everything since 07:40 yesterday.";
+const READ_BACK = "2 drafts: 1 for airmouse, 1 for radar. File them?";
+const WHISPER_MISSING =
+  "whisper.cpp isn't installed. Run `brew install whisper-cpp`, then reload. Your audio is kept.";
+
+const repos = [
+  {
+    fullName: "me/airmouse",
+    name: "airmouse",
+    focused: true,
+    checkError: null,
+  },
+  { fullName: "me/radar", name: "radar", focused: false, checkError: null },
+];
+
+const item = {
+  kind: "review",
+  repoName: "radar",
+  fullName: "me/radar",
+  number: 14,
+  title: "Sweep",
+  url: "https://github.com/me/radar/pull/14",
+  part: "needs-you",
+  sentence: ITEM,
+};
+
+const update = {
+  since: "2026-12-18T07:40:00Z",
+  until: "2026-12-19T09:00:00Z",
+  countLine: T0,
+  sentences: [T0, ITEM, END],
+  short: false,
+  items: [item],
+  unchecked: [],
+};
+
+const draft = (repo: string, title: string) => ({
+  draft: {
+    repo,
+    target: { type: "new" },
+    title,
+    problem: "The cursor jumps.",
+    wanted: "Wanted: it holds still.",
+    limits: "",
+    segmentIds: [0],
+    unsure: [],
+  },
+  status: "pending",
+  factory: true,
+  error: null,
+  url: null,
+  label: null,
+});
+
+const ramble = {
+  audioId: "a1",
+  cleaned: "smooth the cursor and slow the sweep",
+  segments: [
+    {
+      id: 0,
+      text: "smooth the cursor",
+      repo: "me/airmouse",
+      close: [],
+      issue: null,
+    },
+    { id: 1, text: "slow the sweep", repo: "me/radar", close: [], issue: null },
+  ],
+  repos: [],
+  drafts: [
+    draft("me/airmouse", "Smooth the cursor while pinching"),
+    draft("me/radar", "Slow the sweep down"),
+  ],
+  phase: "readback",
+  say: READ_BACK,
+};
+
+/** A valid, very short WAV: what `say` would send, minus the voice. */
+function wav(): Buffer {
+  const samples = 400;
+  const b = Buffer.alloc(44 + samples, 128);
+  b.write("RIFF", 0);
+  b.writeUInt32LE(36 + samples, 4);
+  b.write("WAVEfmt ", 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(8000, 24);
+  b.writeUInt32LE(8000, 28);
+  b.writeUInt16LE(1, 32);
+  b.writeUInt16LE(8, 34);
+  b.write("data", 36);
+  b.writeUInt32LE(samples, 40);
+  return b;
+}
+
+type Fakes = {
+  spoken: string[];
+  writes: unknown[];
+  /** Answers, in order, from the fake whisper. */
+  heard: string[];
+  rambleStream: object[];
+  /** A sentence whose audio never arrives, so it is still playing when the owner taps. */
+  hold?: string;
+};
+
+async function fake(page: Page, f: Fakes) {
+  const json = (route: Route, body: unknown) => route.fulfill({ json: body });
+  await page.route("**/api/repos**", (r) => json(r, { repos }));
+  await page.route("**/api/update", (r) => json(r, update));
+  await page.route("**/api/update/heard", (r) => {
+    f.writes.push({ heard: r.request().postDataJSON() });
+    return r.fulfill({ status: 204 });
+  });
+  await page.route("**/api/speech", (r) => {
+    const sentence = (r.request().postDataJSON() as { sentence: string })
+      .sentence;
+    f.spoken.push(sentence);
+    if (sentence === f.hold) return; // never answered: Space stops it
+    return r.fulfill({ body: wav(), contentType: "audio/wav" });
+  });
+  await page.route("**/api/transcribe**", (r) =>
+    r.request().method() === "DELETE"
+      ? r.fulfill({ status: 204 })
+      : json(r, { audioId: "a2", text: f.heard.shift() ?? "" }),
+  );
+  await page.route("**/api/rambles", (r) => {
+    const req = r.request();
+    if (req.method() === "GET") return json(r, { ramble: null });
+    if (req.headers()["content-type"]?.startsWith("application/json")) {
+      const { text } = req.postDataJSON() as { text: string };
+      f.writes.push({ ramble: text });
+      const filed = {
+        ...ramble,
+        drafts: ramble.drafts.map((d, i) => ({
+          ...d,
+          status: "filed",
+          url: `https://github.com/me/x/issues/${31 + i}`,
+          label: i === 0 ? "airmouse #31" : "radar #4",
+        })),
+        say: "Filed 2: airmouse #31, radar #4.",
+      };
+      return json(r, { say: filed.say, ramble: filed });
+    }
+    return r.fulfill({
+      contentType: "application/x-ndjson",
+      body: f.rambleStream.map((e) => JSON.stringify(e)).join("\n") + "\n",
+    });
+  });
+  await page.route("**/api/commands", (r) => {
+    const { text } = r.request().postDataJSON() as { text: string };
+    if (text === "yes") return json(r, { command: { kind: "yes" } });
+    return json(r, {
+      command: {
+        kind: "revise",
+        target: { kind: "current" },
+        words: "make the sweep slower",
+      },
+      index: 0,
+    });
+  });
+  await page.route("**/api/replies", (r) => {
+    const body = r.request().postDataJSON() as { step: string };
+    if (body.step === "prepare") {
+      return json(r, {
+        ok: true,
+        action: {
+          kind: "revise",
+          repo: "me/radar",
+          number: 14,
+          isPr: true,
+          words: "make the sweep slower",
+        },
+        say: "Revise on radar PR 14: make the sweep slower. Send?",
+      });
+    }
+    f.writes.push({ reply: body });
+    return json(r, { say: "Sent." });
+  });
+}
+
+const stream = [
+  {
+    type: "transcription",
+    audioId: "a1",
+    text: "smooth the cursor and slow the sweep",
+    ms: 900,
+  },
+  {
+    type: "stage",
+    stage: "cleaning",
+    output: "smooth the cursor and slow the sweep",
+    ms: 2,
+    events: [],
+  },
+  {
+    type: "stage",
+    stage: "splitting",
+    output: ["smooth the cursor", "slow the sweep"],
+    ms: 1,
+    events: [],
+  },
+  {
+    type: "drafting",
+    ms: 1800,
+    drafts: [],
+    tokens: { input: 900, output: 240 },
+  },
+  { type: "say", say: READ_BACK, ramble },
+];
+
+test("ramble, read-back, yes: the drafts become links", async ({ page }) => {
+  const f: Fakes = {
+    spoken: [],
+    writes: [],
+    heard: ["yes"],
+    rambleStream: stream,
+  };
+  await fake(page, f);
+  await page.goto("/");
+
+  await expect(page.getByText(T0)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Start a ramble/ }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /Play update/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Stages/ })).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("status")).toContainText("Listening");
+  await expect(
+    page.getByRole("button", { name: /Stop and draft/ }),
+  ).toBeVisible();
+  await page.keyboard.press("Space");
+
+  // The read-back is spoken and shown, then Ramble listens for the yes.
+  await expect(
+    page.getByRole("heading", { name: "Ready to file" }),
+  ).toBeVisible();
+  await expect(page.getByText(`“${READ_BACK}”`)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Stop listening/ }),
+  ).toBeVisible();
+  expect(f.spoken).toContain(READ_BACK);
+
+  // Esc cancels: nothing is written. "File drafts" reads back again and listens.
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: /Start a ramble/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "File drafts" }).click();
+  await expect(
+    page.getByRole("button", { name: /Stop listening/ }),
+  ).toBeVisible();
+  expect(f.spoken.filter((s) => s === READ_BACK)).toHaveLength(2);
+  expect(f.writes).toEqual([]);
+
+  await page.keyboard.press("Space");
+  await expect(
+    page.getByRole("link", { name: "airmouse #31" }),
+  ).toHaveAttribute("href", "https://github.com/me/x/issues/31");
+  expect(f.writes).toEqual([{ ramble: "yes" }]);
+  await expect(page.getByText("To drafts", { exact: false })).not.toContainText(
+    "—",
+  );
+
+  await page.getByRole("button", { name: /Stages/ }).click();
+  await expect(
+    page.getByText("smooth the cursor and slow the sweep").first(),
+  ).toBeVisible();
+  await page.screenshot({ path: ".artifacts/e2e/filed.png", fullPage: true });
+});
+
+test("play update, revise, yes: Sent, and the update ends", async ({
+  page,
+}) => {
+  const f: Fakes = {
+    spoken: [],
+    writes: [],
+    heard: ["revise: make the sweep slower", "yes"],
+    rambleStream: [],
+    hold: ITEM,
+  };
+  await fake(page, f);
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
+
+  await page.keyboard.press("u");
+  const playing = page.locator('li[aria-current="true"]');
+  await expect(playing).toContainText("radar: PR 14");
+
+  // Tapping Space during speech stops it and listens.
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("status")).toContainText("Listening");
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("status")).toContainText(
+    "Revise on radar PR 14: make the sweep slower. Send?",
+  );
+  await expect(
+    page.getByRole("button", { name: /Stop listening/ }),
+  ).toBeVisible();
+  expect(f.writes).toEqual([]);
+
+  await page.keyboard.press("Space");
+  await expect(page.getByText("Heard", { exact: true })).toBeVisible();
+  await expect(page.getByText("Sent", { exact: true })).toBeVisible();
+  expect(f.spoken).toEqual(expect.arrayContaining(["Sent.", END]));
+  expect(f.spoken.at(-1)).toBe(END);
+  expect(f.writes).toEqual([
+    { reply: expect.objectContaining({ step: "confirm" }) },
+    { heard: { through: update.until } },
+  ]);
+  await page.screenshot({ path: ".artifacts/e2e/sent.png", fullPage: true });
+});
+
+test("whisper missing: the error names the next step", async ({ page }) => {
+  const f: Fakes = {
+    spoken: [],
+    writes: [],
+    heard: [],
+    rambleStream: [{ type: "error", message: WHISPER_MISSING, audioId: "a1" }],
+  };
+  await fake(page, f);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
+
+  await page.getByRole("button", { name: "Voice visual" }).click();
+  await expect(
+    page.getByRole("button", { name: "Voice visual" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Voice visual" }).click();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "whisper" }),
+  ).toHaveText(WHISPER_MISSING);
+  await expect(
+    page.getByRole("button", { name: "Voice visual" }),
+  ).toBeFocused();
+
+  const sideways = await page.evaluate(
+    () => document.documentElement.scrollWidth > innerWidth,
+  );
+  expect(sideways).toBe(false);
+  await page.screenshot({
+    path: ".artifacts/e2e/whisper-missing-375.png",
+    fullPage: true,
+  });
+});
