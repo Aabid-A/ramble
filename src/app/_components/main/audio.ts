@@ -30,6 +30,7 @@ export function createSpeaker(): Speaker {
 
   return {
     async say(sentence) {
+      abort?.abort(); // a sentence still fetching never plays over this one
       finish(false);
       const controller = new AbortController();
       abort = controller;
