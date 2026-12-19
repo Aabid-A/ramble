@@ -1,5 +1,9 @@
 {
   "protected": [],
   "routing": {},
-  "slop": { "duplicateLines": 8, "commands": [] }
+  "slop": { "duplicateLines": 8, "commands": [] },
+  "perf": [
+    {"name": "local stages p95", "command": "npx tsx src/lib/pipeline/bench.ts", "metric": "p95_ms", "max": 25, "timeout": 300},
+    {"name": "update templating p95", "command": "npx tsx src/lib/pipeline/bench.ts", "metric": "update_p95_ms", "max": 0.2, "timeout": 300}
+  ]
 }
