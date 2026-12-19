@@ -66,4 +66,16 @@ describe("fetchRepoActivity", () => {
     expect(activity.mergedPullRequests[0].closes).toEqual([23]);
     expect(calls[0]).toContain("since=2026-12-18T07:40:00.000Z");
   });
+
+  it("fails as a plain GhError that keeps the parse error as its cause", async () => {
+    const failure = fetchRepoActivity(
+      async () => "<html>",
+      { owner: "Aabid-A", name: "radar" },
+      new Date(0),
+    );
+    await expect(failure).rejects.toMatchObject({
+      kind: "failed",
+      cause: expect.any(SyntaxError),
+    });
+  });
 });

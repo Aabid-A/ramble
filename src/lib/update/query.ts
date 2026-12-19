@@ -1,5 +1,6 @@
 // One GraphQL query per watched repo, parsed at the edge into a typed shape.
-import { GhError, ghMessages, type Gh } from "@/lib/repos/gh";
+import { type Gh } from "@/lib/repos/gh";
+import { parseJson, unexpected } from "@/lib/repos/parse";
 import { isRecord } from "@/lib/store";
 
 // The 50s are ceilings far above one repo's day; the update is a catch-up, not an archive.
@@ -51,10 +52,6 @@ export type RepoActivity = {
   mergedPullRequests: (Link & { mergedAt: string; closes: number[] })[];
   closedIssues: (Link & { closedAt: string })[];
 };
-
-function unexpected(what: string): GhError {
-  return new GhError("failed", ghMessages.failed, { cause: new Error(what) });
-}
 
 function nodes(connection: unknown): unknown[] {
   return isRecord(connection) && Array.isArray(connection.nodes)
@@ -125,12 +122,7 @@ function parseDefaultBranch(ref: unknown): RepoActivity["defaultBranch"] {
 
 /** Parses the answer to the update query for one repo. */
 function parseRepoActivity(output: string, fullName: string): RepoActivity {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(output);
-  } catch {
-    throw unexpected("update query: not JSON");
-  }
+  const raw = parseJson(output, "update query");
   const data = isRecord(raw) ? raw.data : null;
   if (!isRecord(data) || !isRecord(data.repository)) {
     throw unexpected("update query: no repository");

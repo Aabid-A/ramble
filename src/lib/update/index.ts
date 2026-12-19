@@ -46,16 +46,21 @@ type Deps = {
   now?: () => Date;
 };
 
+/** The last update heard, in ms, or null before the first (or if the saved time is unreadable). */
+function lastHeardMs(settings: Settings): number | null {
+  const ms = settings.lastUpdateHeard
+    ? Date.parse(settings.lastUpdateHeard)
+    : NaN;
+  return Number.isNaN(ms) ? null : ms;
+}
+
 export async function gatherUpdate(deps: Deps = {}): Promise<Update> {
   const gh = deps.gh ?? runGh;
   const watched = deps.watched ?? ((s: Settings) => repoCatalog.watched(s));
   const settings = await (deps.store ?? defaultStore).readSettings();
   const now = (deps.now ?? (() => new Date()))();
-  const heard = settings.lastUpdateHeard
-    ? Date.parse(settings.lastUpdateHeard)
-    : NaN;
   const since = new Date(
-    Number.isNaN(heard) ? now.getTime() - FIRST_UPDATE_MS : heard,
+    lastHeardMs(settings) ?? now.getTime() - FIRST_UPDATE_MS,
   );
 
   const all = await watched(settings);
@@ -134,19 +139,17 @@ export async function gatherUpdate(deps: Deps = {}): Promise<Update> {
 }
 
 /**
- * Saves the last update heard: the page calls it when the update finishes
- * playing or the owner says "that's enough", with the update's `until`.
- * An older time never replaces a newer one.
+ * Saves the last update heard, with the update's `until`. Meant for the main
+ * screen (#30) to call when the update finishes playing or the owner says
+ * "that's enough"; nothing calls it yet. An older time never replaces a newer one.
  */
 export async function markHeard(
   through: Date,
   store: Pick<Store, "updateSettings"> = defaultStore,
 ): Promise<void> {
   await store.updateSettings((settings) => {
-    const last = settings.lastUpdateHeard
-      ? Date.parse(settings.lastUpdateHeard)
-      : NaN;
-    if (!Number.isNaN(last) && last >= through.getTime()) return settings;
+    const last = lastHeardMs(settings);
+    if (last !== null && last >= through.getTime()) return settings;
     return { ...settings, lastUpdateHeard: through.toISOString() };
   });
 }

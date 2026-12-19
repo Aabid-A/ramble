@@ -7,8 +7,9 @@ import { errorResponse } from "../../error-response";
 const CLOCK_SKEW_MS = 60_000;
 
 /**
- * Saves the last update heard. The page sends the update's `until` when it
- * finishes playing or the owner says "that's enough"; nothing else saves it.
+ * Saves the last update heard, from the update's `until`. Meant for the main
+ * screen (#30) to call when the update finishes playing or the owner says
+ * "that's enough"; nothing calls it yet, and nothing else saves the time.
  */
 export async function POST(request: Request): Promise<Response> {
   let body: unknown;
