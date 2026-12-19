@@ -1,8 +1,8 @@
 # Style
 
-> **Direction: set by the owner on 2026-12-14.** Everything under "Details" is
-> still an agent's draft, drawn from what the 13 references have in common.
-> Edit it, and fill in "Your take" in each `sites/` file.
+> **Direction and details: confirmed by the owner in a taste session on
+> 2026-12-19.** Ramble's own choices are under "Ramble" below and win over the
+> general details where they differ.
 
 Agents use this as the default look unless the project has its own design
 system. A project picks one **mode** below, records it in its `AGENTS.md`
@@ -29,7 +29,44 @@ typographic and still.**
 A screen for getting something done (a form, settings, a table) has no lead.
 Its quality is in the type, the spacing and how fast it answers.
 
-## Details (draft)
+## Ramble
+
+Confirmed by the owner on 2026-12-19. Mode **B. Cinematic dark**. Accent
+**orange `#E88654`**, the only one: the particle glow and the "you're being
+heard" state.
+
+**Main screen** (where you talk and hear updates).
+- **Lead: a live voice visual**, real-time WebGL. Particles on a
+  signed-distance shape (from axon), stirred by your voice instead of the
+  cursor, healing back when you are silent. The camera drifts slightly toward
+  the pointer (axon's gaze camera). A rendered still holds its place from the
+  first paint and whenever WebGL can't run.
+- **The visual reacts and shows state.** It moves with your voice and with
+  Ramble's own speech, and it changes form for listening, thinking (the model
+  call) and speaking, so each state reads at a glance. When silent it idles to
+  near-still.
+- **Composition:** the voice visual is the one large element; the rest is small
+  and separated by hairlines. Exception: drafted issues waiting for your review
+  get room, a readable panel while you review them.
+- **Ambient:** film grain (from agent-wave) is the one ambient loop beside the
+  lead.
+- **Entrances:** masked line rise (from agent-wave) for display lines, all done
+  by 1.4s.
+
+**Type** (owner's wording).
+- **Antonio** strictly for large display moments (36px+, SemiBold/Bold, tight
+  tracking) alongside the live voice visual, so it feels cinematic rather than
+  dev-tool flat.
+- **Inter** (400, 16–18px, 1.6 line-height) for transcripts and reading.
+- **IBM Plex Mono** (never under 12px, uppercase, 0.06em tracking) for studio
+  metadata and timestamps. This replaces the general .12–.2em label tracking.
+
+**Not taken:** fastshot and lumina-footer (nothing from either); from axon, the
+mono chips, thumb cards, glowing text and extra moving video cards; from
+agent-wave, the metal pills, glass buttons, stats row, serif accent and its
+2.5s entrance.
+
+## Details
 
 ### Composition
 

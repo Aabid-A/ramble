@@ -113,8 +113,8 @@ A failing brake is a stop. Don't work around one.
 <!-- This project's facts. Everything below the factory block is yours and survives updates. -->
 - Language and runtime: TypeScript, Next.js on Node.js; a local web app on localhost (see ARCHITECTURE.md)
 - Review gate: A   <!-- A review by axis | B review bot; see the review-loop skill -->
-- Style mode: <!-- A quiet light | B cinematic dark; see design-references/STYLE.md -->
-- Main references: <!-- e.g. vortex-studio-hero, fastshot; see design-references/INDEX.md -->
+- Style mode: B cinematic dark, orange accent `#E88654` (see design-references/STYLE.md, "Ramble")
+- Main references: axon (voice particles, gaze camera), agent-wave (film grain, masked line rise)
 - PR preview: none (no hosting)
 - Screenshot host: <!-- where agents may upload evidence, or none -->
 

@@ -39,9 +39,10 @@ a column of four video cards, a text column and a round counter. The page never 
 - Motion: no entrance; cloud forms over ~3s; link hover to 70% over 300ms.
 
 ## Your take
-<!-- Yours to fill in: what you like, what you'd skip. This steers every build. -->
-- Like:
-- Skip:
+
+Confirmed by the owner for Ramble on 2026-12-19.
+- Like: particles on a signed-distance shape, stirred by voice instead of the cursor and healing back when silent; the gaze camera that drifts toward the pointer.
+- Skip: the mono tag chips and thumb cards, plus-lighter glowing text, the four moving video cards, and the violet accent (Ramble uses orange `#E88654`).
 
 ## Screenshot
 <!-- img/axon.png -->
