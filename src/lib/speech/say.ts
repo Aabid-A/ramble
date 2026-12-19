@@ -91,7 +91,8 @@ export function createSaySpeech(settings: SaySettings = {}): Speech {
         );
         return { bytes: Uint8Array.from(bytes), mimeType: "audio/wav" };
       } finally {
-        await rm(dir, { recursive: true, force: true });
+        // Cleanup is best effort: a leftover temp folder must not replace the audio or the error.
+        await rm(dir, { recursive: true, force: true }).catch(() => undefined);
       }
     },
   };

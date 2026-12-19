@@ -57,6 +57,20 @@ describe("handleSpeech", () => {
     expect(await response.json()).toMatchObject({ error: "invalid-sentence" });
   });
 
+  it("answers an invalid voice from speech with a typed 500", async () => {
+    const badVoice: Speech = {
+      async speak() {
+        throw new SpeechError(
+          "invalid-voice",
+          "The voice name must not start with '-'. Check the voice in settings.",
+        );
+      },
+    };
+    const response = await handleSpeech(post({ sentence: "Hello" }), badVoice);
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ error: "invalid-voice" });
+  });
+
   it("answers a failed say with a typed 500, not a crash", async () => {
     const failing: Speech = {
       async speak() {

@@ -26,9 +26,9 @@ flowchart LR
 
 ## Why render one sentence at a time
 
-The route renders one sentence per request, so a caller that asks one sentence
-at a time gets the first back before the rest are rendered. This is by design.
-No page calls the route yet, so the timing is not measured.
+The route renders one sentence per request. Whether the first sentence is ready
+before the rest are rendered is not measured yet, because no page calls the
+route yet.
 
 ## Where the code lives
 
@@ -58,3 +58,10 @@ gives a `SpeechError` with the code `say-failed` or `convert-failed`. The error
 keeps the original cause. A missing program gets a message saying to run Ramble
 on the Mac. The route answers with HTTP 500 and that message. A sentence that is empty
 or longer than 2000 characters gives `invalid-sentence` and HTTP 400.
+
+A voice name from settings that starts with `-` gives `invalid-voice` and HTTP
+500. The voice comes from settings, not the request, so a bad value is a server
+configuration fault. `say` is not run.
+
+Removing the temporary folder is best effort. If it fails, the audio or the
+error from the step above is still returned, and the folder is left behind.
