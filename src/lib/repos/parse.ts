@@ -6,26 +6,35 @@ export type ListedRepo = {
   owner: string;
   description: string;
   pushedAt: string;
+  archived: boolean;
 };
+
+function parseRepo(item: unknown): ListedRepo | null {
+  if (!isRecord(item)) return null;
+  const { name, description, pushedAt, owner, isArchived } = item;
+  if (typeof name !== "string" || typeof pushedAt !== "string") return null;
+  if (!isRecord(owner) || typeof owner.login !== "string") return null;
+  return {
+    name,
+    owner: owner.login,
+    description: typeof description === "string" ? description.trim() : "",
+    pushedAt,
+    archived: isArchived === true,
+  };
+}
 
 /** Parses `gh repo list --json name,owner,description,pushedAt,isArchived`. */
 export function parseRepoList(output: string): ListedRepo[] {
   const raw: unknown = JSON.parse(output);
   if (!Array.isArray(raw)) throw new Error("gh repo list: expected a list");
-  const repos: ListedRepo[] = [];
-  for (const item of raw) {
-    if (!isRecord(item) || item.isArchived === true) continue;
-    const { name, description, pushedAt, owner } = item;
-    if (typeof name !== "string" || typeof pushedAt !== "string") continue;
-    if (!isRecord(owner) || typeof owner.login !== "string") continue;
-    repos.push({
-      name,
-      owner: owner.login,
-      description: typeof description === "string" ? description.trim() : "",
-      pushedAt,
-    });
-  }
-  return repos;
+  return raw.flatMap((item) => parseRepo(item) ?? []);
+}
+
+/** Parses `gh repo view --json name,owner,description,pushedAt,isArchived`. */
+export function parseRepoView(output: string): ListedRepo {
+  const repo = parseRepo(JSON.parse(output));
+  if (!repo) throw new Error("gh repo view: unexpected output");
+  return repo;
 }
 
 /** Splits `radar-sweep`, `airMouse`, `my_repo` into lower-case words. */

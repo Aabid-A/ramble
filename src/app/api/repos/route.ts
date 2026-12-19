@@ -11,12 +11,13 @@ export async function GET(request: Request): Promise<Response> {
     await seedVocabulary(store, repos);
     return Response.json({
       repos: repos.map(
-        ({ name, description, factory, focused, seedWords }) => ({
+        ({ name, description, factory, focused, seedWords, checkError }) => ({
           name,
           description,
           factory,
           focused,
           seedWords,
+          checkError,
         }),
       ),
     });

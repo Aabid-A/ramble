@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -122,5 +122,54 @@ describe("store", () => {
     await store.writeSettings(defaultSettings);
     await writeFile(join(root, "anthropic-key"), "added\n");
     expect(await store.readAnthropicKey()).toBe("added");
+  });
+
+  it("gives each read its own arrays, so changing one result never changes the next", async () => {
+    const store = createStore(root, {});
+    const first = await store.readSettings();
+    first.pins.push("radar");
+    first.focus.push("radar");
+    const second = await store.readSettings();
+    expect(second.pins).toEqual([]);
+    expect(second.focus).toEqual([]);
+    expect(defaultSettings.pins).toEqual([]);
+    const vocabulary = await store.readVocabulary();
+    vocabulary.seeds.push("x");
+    expect((await store.readVocabulary()).seeds).toEqual([]);
+  });
+
+  it("keeps both of two overlapping vocabulary updates", async () => {
+    const store = createStore(root, {});
+    const seeding = store.updateVocabulary((v) => ({ ...v, seeds: ["radar"] }));
+    const correcting = store.updateVocabulary((v) => ({
+      ...v,
+      corrections: { heard: "herdr" },
+    }));
+    await Promise.all([seeding, correcting]);
+    expect(await store.readVocabulary()).toEqual({
+      seeds: ["radar"],
+      corrections: { heard: "herdr" },
+      nicknames: {},
+    });
+  });
+
+  it("does not write when an update returns the same vocabulary", async () => {
+    const store = createStore(root, {});
+    await store.updateVocabulary((v) => v);
+    await expect(stat(root)).rejects.toThrow();
+  });
+
+  it("removes its temp file when the write fails", async () => {
+    const store = createStore(root, {});
+    await store.writeSettings(defaultSettings);
+    await rm(join(root, "settings.json"));
+    await mkdir(join(root, "settings.json")); // a folder in the way makes rename fail
+    await expect(store.writeSettings(defaultSettings)).rejects.toThrow();
+    expect(await readdir(root)).toEqual(["settings.json"]);
+  });
+
+  it("ends the history folder at mode 700", async () => {
+    const dir = await createStore(root, {}).historyDir();
+    expect((await stat(dir)).mode & 0o777).toBe(0o700);
   });
 });

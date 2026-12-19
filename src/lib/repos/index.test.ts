@@ -19,15 +19,31 @@ const now = () => new Date("2027-01-10T12:00:00Z");
 
 const files: Record<string, string> = {
   "repos/Aabid-A/radar/contents/factory.json": "{}",
-  "repos/Aabid-A/radar/contents/README.md": "# Radar Sweep\n\ntext",
+  "repos/Aabid-A/radar/readme": "# Radar Sweep\n\ntext",
   "repos/Aabid-A/radar/contents/GLOSSARY.md":
     "**Sweep**:\nA pass.\n\n**Blip**:\nA dot.\n",
+};
+
+// Repos `gh repo list` doesn't return, reached with `gh repo view`.
+const outside: Record<string, unknown> = {
+  "acme/tools": {
+    name: "tools",
+    owner: { login: "acme" },
+    description: "Shared tools",
+    pushedAt: "2026-01-01T00:00:00Z",
+    isArchived: false,
+  },
 };
 
 function fakeGh(extra: Partial<Record<string, string | Error>> = {}) {
   const calls: string[][] = [];
   const gh: Gh = async (args) => {
     calls.push(args);
+    if (args[1] === "view") {
+      const found = outside[args[2]];
+      if (!found) throw new GhError("not-found", "Not found.");
+      return JSON.stringify(found);
+    }
     if (args[0] === "repo") return recorded;
     const path = args[args.length - 1];
     const file = extra[path] ?? files[path];
@@ -152,16 +168,82 @@ describe("errors", () => {
     ).rejects.toThrow(ghMessages.signedOut);
   });
 
-  it("treats only a 404 as an absent file", async () => {
+  it("shows a repo whose fetch failed as that repo and keeps the rest", async () => {
     const { gh } = fakeGh({
-      "repos/Aabid-A/airmouse/contents/README.md": new GhError(
-        "failed",
-        ghMessages.failed,
+      "repos/Aabid-A/airmouse/readme": new GhError("failed", ghMessages.failed),
+    });
+    const repos = await createRepoCatalog({ gh, now }).watched(defaultSettings);
+    expect(repos.map((r) => [r.name, r.checkError])).toEqual([
+      ["airmouse", "Couldn't check airmouse"],
+      ["public-throwaway", null],
+      ["radar", null],
+    ]);
+    expect(repos.find((r) => r.name === "radar")?.factory).toBe(true);
+  });
+
+  it("stops everything when gh itself is missing", async () => {
+    const { gh } = fakeGh({
+      "repos/Aabid-A/airmouse/readme": new GhError(
+        "missing",
+        ghMessages.missing,
       ),
     });
     await expect(
       createRepoCatalog({ gh, now }).watched(defaultSettings),
-    ).rejects.toThrow(ghMessages.failed);
+    ).rejects.toThrow(ghMessages.missing);
+  });
+});
+
+describe("pins", () => {
+  it("keep an archived repo watched, which the listing alone would drop", async () => {
+    const archived = JSON.stringify([
+      {
+        name: "old",
+        owner: { login: "me" },
+        description: "",
+        pushedAt: "2027-01-09T00:00:00Z",
+        isArchived: true,
+      },
+    ]);
+    const gh: Gh = async (args) => {
+      if (args[0] === "repo") return archived;
+      throw new GhError("not-found", "Not found.");
+    };
+    const catalog = createRepoCatalog({ gh, now });
+    expect(await catalog.watched(defaultSettings)).toEqual([]);
+    const pinned = await catalog.watched({ ...defaultSettings, pins: ["old"] });
+    expect(pinned.map((r) => r.name)).toEqual(["old"]);
+  });
+
+  it("reach a repo the listing doesn't return, by owner/name", async () => {
+    const { gh, calls } = fakeGh();
+    const repos = await createRepoCatalog({ gh, now }).watched({
+      ...defaultSettings,
+      pins: ["acme/tools"],
+    });
+    expect(repos.map((r) => r.name)).toContain("tools");
+    expect(repos.find((r) => r.name === "tools")).toMatchObject({
+      owner: "acme",
+      description: "Shared tools",
+    });
+    expect(calls).toContainEqual([
+      "repo",
+      "view",
+      "acme/tools",
+      "--json",
+      "name,owner,description,pushedAt,isArchived",
+    ]);
+  });
+
+  it("show a pin that can't be reached as that repo", async () => {
+    const { gh } = fakeGh();
+    const repos = await createRepoCatalog({ gh, now }).watched({
+      ...defaultSettings,
+      pins: ["acme/gone"],
+    });
+    expect(repos.find((r) => r.name === "gone")?.checkError).toBe(
+      "Couldn't check gone",
+    );
   });
 });
 
@@ -174,9 +256,8 @@ describe("seedVocabulary", () => {
       nicknames: { thing: "airmouse" },
     };
     const store = {
-      readVocabulary: async () => saved,
-      writeVocabulary: async (v: typeof saved) => {
-        saved = v;
+      updateVocabulary: async (change: (v: typeof saved) => typeof saved) => {
+        saved = change(saved);
       },
     };
     const { gh } = fakeGh();
@@ -191,10 +272,12 @@ describe("seedVocabulary", () => {
 
   it("does not rewrite an unchanged vocabulary", async () => {
     let writes = 0;
+    const current = { ...defaultVocabulary, seeds: ["a"] };
     const store = {
-      readVocabulary: async () => ({ ...defaultVocabulary, seeds: ["a"] }),
-      writeVocabulary: async () => {
-        writes += 1;
+      updateVocabulary: async (
+        change: (v: typeof current) => typeof current,
+      ) => {
+        if (change(current) !== current) writes += 1;
       },
     };
     await seedVocabulary(store, [
@@ -205,6 +288,8 @@ describe("seedVocabulary", () => {
         pushedAt: "",
         factory: false,
         seedWords: ["a"],
+        archived: false,
+        checkError: null,
       },
     ]);
     expect(writes).toBe(0);

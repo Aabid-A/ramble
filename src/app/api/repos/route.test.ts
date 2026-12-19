@@ -9,8 +9,7 @@ const { execFile, store } = vi.hoisted(() => ({
   execFile: vi.fn(),
   store: {
     readSettings: vi.fn(),
-    readVocabulary: vi.fn(),
-    writeVocabulary: vi.fn(),
+    updateVocabulary: vi.fn(),
   },
 }));
 
@@ -40,12 +39,7 @@ beforeEach(() => {
     historyOn: true,
     lastUpdateHeard: null,
   });
-  store.readVocabulary.mockResolvedValue({
-    seeds: [],
-    corrections: {},
-    nicknames: {},
-  });
-  store.writeVocabulary.mockReset();
+  store.updateVocabulary.mockReset();
 });
 
 describe("GET /api/repos", () => {
@@ -59,7 +53,7 @@ describe("GET /api/repos", () => {
     },
   ]);
 
-  function recordedGh() {
+  function stubGhWithRadar() {
     gh((args, done) => {
       if (args[0] === "repo") return done(null, listing, "");
       if (args[args.length - 1].endsWith("factory.json")) {
@@ -70,7 +64,7 @@ describe("GET /api/repos", () => {
   }
 
   it("returns the watched repos with factory and focus flags, and seeds the vocabulary", async () => {
-    recordedGh();
+    stubGhWithRadar();
     const res = await GET(refresh());
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
@@ -81,18 +75,22 @@ describe("GET /api/repos", () => {
           factory: true,
           focused: true,
           seedWords: ["radar"],
+          checkError: null,
         },
       ],
     });
-    expect(store.writeVocabulary).toHaveBeenCalledWith({
+    const change = store.updateVocabulary.mock.calls[0][0];
+    expect(
+      change({ seeds: [], corrections: { heard: "meant" }, nicknames: {} }),
+    ).toEqual({
       seeds: ["radar"],
-      corrections: {},
+      corrections: { heard: "meant" },
       nicknames: {},
     });
   });
 
   it("serves the session cache until asked to refresh", async () => {
-    recordedGh();
+    stubGhWithRadar();
     await GET(refresh());
     const calls = execFile.mock.calls.length;
     await GET(new Request("http://localhost/api/repos"));
@@ -140,7 +138,7 @@ describe("GET /api/repos", () => {
     });
   });
 
-  it("names a corrupt settings file instead of failing with a 500 crash", async () => {
+  it("answers a corrupt settings file with a 500 that names it and the next step", async () => {
     store.readSettings.mockRejectedValue(
       new StoreError(
         "~/.ramble/settings.json isn't valid JSON. Fix or delete it, then reload.",

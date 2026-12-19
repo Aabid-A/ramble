@@ -5,6 +5,7 @@ import {
   glossaryTerms,
   nameParts,
   parseRepoList,
+  parseRepoView,
   readmeTitleWords,
   type ListedRepo,
 } from "./parse";
@@ -14,20 +15,31 @@ export { GhError } from "./gh";
 const WATCH_DAYS = 30;
 // gh pages the list itself; this is a ceiling, far above any one owner's repos.
 const LIST_LIMIT = "1000";
+const REPO_FIELDS = "name,owner,description,pushedAt,isArchived";
 
-export type Repo = ListedRepo & {
+type Repo = ListedRepo & {
   /** Has a `factory.json` at its root. */
   factory: boolean;
   /** Repo name parts, README title words and GLOSSARY.md terms. */
   seedWords: string[];
+  /** "Couldn't check radar" when GitHub failed for this repo alone; null otherwise. */
+  checkError: string | null;
 };
 
-export type WatchedRepo = Repo & {
+type WatchedRepo = Repo & {
   /** In the owner's focus. Every watched repo is returned; callers narrow by this flag. */
   focused: boolean;
 };
 
-/** Watched repos: pushed to in the last 30 days, plus pins, minus mutes. */
+/** A setting names a repo as `name` or, for another owner's, `owner/name`. */
+function names(repo: ListedRepo, set: Set<string>): boolean {
+  return set.has(repo.name) || set.has(`${repo.owner}/${repo.name}`);
+}
+
+/**
+ * Watched repos: pushed to in the last 30 days (archived ones aside), plus
+ * pins, minus mutes. A pin keeps an archived repo watched.
+ */
 function selectWatched(
   repos: ListedRepo[],
   settings: Settings,
@@ -38,23 +50,20 @@ function selectWatched(
   const pinned = new Set(settings.pins);
   return repos.filter(
     (repo) =>
-      !muted.has(repo.name) &&
-      (pinned.has(repo.name) || Date.parse(repo.pushedAt) >= cutoff),
+      !names(repo, muted) &&
+      (names(repo, pinned) ||
+        (!repo.archived && Date.parse(repo.pushedAt) >= cutoff)),
   );
 }
 
-/** File text at a repo's root, or null when GitHub says it is not there. */
-async function rootFile(
-  gh: Gh,
-  repo: ListedRepo,
-  path: string,
-): Promise<string | null> {
+/** File text from a repo, or null when GitHub says it is not there. */
+async function repoFile(gh: Gh, endpoint: string): Promise<string | null> {
   try {
     return await gh([
       "api",
       "-H",
       "Accept: application/vnd.github.raw",
-      `repos/${repo.owner}/${repo.name}/contents/${path}`,
+      endpoint,
     ]);
   } catch (error) {
     if (error instanceof GhError && error.kind === "not-found") return null;
@@ -63,10 +72,11 @@ async function rootFile(
 }
 
 async function describeRepo(gh: Gh, repo: ListedRepo): Promise<Repo> {
+  const base = `repos/${repo.owner}/${repo.name}`;
   const [factory, readme, glossary] = await Promise.all([
-    rootFile(gh, repo, "factory.json"),
-    rootFile(gh, repo, "README.md"),
-    rootFile(gh, repo, "GLOSSARY.md"),
+    repoFile(gh, `${base}/contents/factory.json`),
+    repoFile(gh, `${base}/readme`), // any of README.md, readme.md, README, README.rst
+    repoFile(gh, `${base}/contents/GLOSSARY.md`),
   ]);
   const seedWords = [
     ...new Set([
@@ -75,7 +85,24 @@ async function describeRepo(gh: Gh, repo: ListedRepo): Promise<Repo> {
       ...(glossary ? glossaryTerms(glossary) : []),
     ]),
   ];
-  return { ...repo, factory: factory !== null, seedWords };
+  return { ...repo, factory: factory !== null, seedWords, checkError: null };
+}
+
+/** A failure that belongs to one repo, not to `gh` itself. */
+function isRepoFailure(error: unknown): boolean {
+  return (
+    error instanceof GhError &&
+    (error.kind === "failed" || error.kind === "not-found")
+  );
+}
+
+function failedRepo(repo: ListedRepo): Repo {
+  return {
+    ...repo,
+    factory: false,
+    seedWords: nameParts(repo.name),
+    checkError: `Couldn't check ${repo.name}`,
+  };
 }
 
 /**
@@ -88,6 +115,25 @@ export function createRepoCatalog(deps: { gh?: Gh; now?: () => Date } = {}) {
   const now = deps.now ?? (() => new Date());
   let listed: Promise<ListedRepo[]> | null = null;
   const described = new Map<string, Promise<Repo>>();
+  const viewed = new Map<string, Promise<ListedRepo>>();
+
+  /** Caches a promise by key; a failure is dropped so the next read tries again. */
+  function cached<T>(
+    cache: Map<string, Promise<T>>,
+    key: string,
+    start: () => Promise<T>,
+  ): Promise<T> {
+    let entry = cache.get(key);
+    if (!entry) {
+      const request = start();
+      entry = request;
+      cache.set(key, request);
+      request.catch(() => {
+        if (cache.get(key) === request) cache.delete(key);
+      });
+    }
+    return entry;
+  }
 
   function listRepos(): Promise<ListedRepo[]> {
     if (listed) return listed;
@@ -97,27 +143,53 @@ export function createRepoCatalog(deps: { gh?: Gh; now?: () => Date } = {}) {
       "--limit",
       LIST_LIMIT,
       "--json",
-      "name,owner,description,pushedAt,isArchived",
+      REPO_FIELDS,
     ]).then(parseRepoList);
     listed = request;
-    // A failure is not cached: the next read tries again.
     request.catch(() => {
       if (listed === request) listed = null;
     });
     return request;
   }
 
-  function describe(repo: ListedRepo): Promise<Repo> {
-    let entry = described.get(repo.name);
-    if (!entry) {
-      const request = describeRepo(gh, repo);
-      entry = request;
-      described.set(repo.name, request);
-      request.catch(() => {
-        if (described.get(repo.name) === request) described.delete(repo.name);
-      });
-    }
-    return entry;
+  /**
+   * Pins the listing doesn't return (another owner's or an org's repo) are
+   * fetched by `owner/name`; one that can't be reached comes back as `missing`.
+   */
+  async function pinnedElsewhere(
+    all: ListedRepo[],
+    settings: Settings,
+  ): Promise<{ found: ListedRepo[]; missing: ListedRepo[] }> {
+    const wanted = settings.pins.filter(
+      (pin) =>
+        pin.includes("/") && !all.some((repo) => names(repo, new Set([pin]))),
+    );
+    const found: ListedRepo[] = [];
+    const missing: ListedRepo[] = [];
+    await Promise.all(
+      wanted.map(async (pin) => {
+        try {
+          found.push(
+            await cached(viewed, pin, () =>
+              gh(["repo", "view", pin, "--json", REPO_FIELDS]).then(
+                parseRepoView,
+              ),
+            ),
+          );
+        } catch (error) {
+          if (!isRepoFailure(error)) throw error;
+          const [owner = "", name = pin] = pin.split("/");
+          missing.push({
+            name,
+            owner,
+            description: "",
+            pushedAt: "",
+            archived: false,
+          });
+        }
+      }),
+    );
+    return { found, missing };
   }
 
   return {
@@ -125,16 +197,32 @@ export function createRepoCatalog(deps: { gh?: Gh; now?: () => Date } = {}) {
     refresh(): void {
       listed = null;
       described.clear();
+      viewed.clear();
     },
     async watched(settings: Settings): Promise<WatchedRepo[]> {
-      const watched = selectWatched(await listRepos(), settings, now());
+      const all = await listRepos();
+      const { found, missing } = await pinnedElsewhere(all, settings);
+      const muted = new Set(settings.mutes);
+      const watched = selectWatched([...all, ...found], settings, now());
       const focus = new Set(settings.focus);
-      return Promise.all(
-        watched.map(async (repo) => ({
-          ...(await describe(repo)),
-          focused: focus.has(repo.name),
-        })),
+      const checked = await Promise.all(
+        watched.map((repo) =>
+          cached(described, `${repo.owner}/${repo.name}`, () =>
+            describeRepo(gh, repo),
+          ).catch((error: unknown) => {
+            // One repo's failure shows as that repo; a signed-out or missing gh still stops everything.
+            if (!isRepoFailure(error)) throw error;
+            return failedRepo(repo);
+          }),
+        ),
       );
+      const unreachable = missing
+        .filter((repo) => !names(repo, muted))
+        .map(failedRepo);
+      return [...checked, ...unreachable].map((repo) => ({
+        ...repo,
+        focused: names(repo, focus),
+      }));
     },
   };
 }
@@ -143,11 +231,13 @@ export const repoCatalog = createRepoCatalog();
 
 /** Writes the watched repos' seed words into the vocabulary; corrections and nicknames stay. */
 export async function seedVocabulary(
-  store: Pick<Store, "readVocabulary" | "writeVocabulary">,
+  store: Pick<Store, "updateVocabulary">,
   repos: Repo[],
 ): Promise<void> {
-  const vocabulary = await store.readVocabulary();
   const seeds = [...new Set(repos.flatMap((repo) => repo.seedWords))].sort();
-  if (seeds.join("\n") === vocabulary.seeds.join("\n")) return;
-  await store.writeVocabulary({ ...vocabulary, seeds });
+  await store.updateVocabulary((vocabulary) =>
+    seeds.join("\n") === vocabulary.seeds.join("\n")
+      ? vocabulary
+      : { ...vocabulary, seeds },
+  );
 }

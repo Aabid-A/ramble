@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 
 export type Gh = (args: string[]) => Promise<string>;
 
-export type GhErrorKind = "missing" | "signed-out" | "not-found" | "failed";
+type GhErrorKind = "missing" | "signed-out" | "not-found" | "failed";
 
 export class GhError extends Error {
   constructor(

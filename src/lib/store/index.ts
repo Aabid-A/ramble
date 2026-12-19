@@ -1,6 +1,13 @@
 // The only module that reads or writes ~/.ramble/ (see ARCHITECTURE.md, ADR 0001).
 import { randomUUID } from "node:crypto";
-import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -16,7 +23,7 @@ export type Settings = {
   lastUpdateHeard: string | null;
 };
 
-export type Vocabulary = {
+type Vocabulary = {
   /** Words seeded from the watched repos. */
   seeds: string[];
   /** heard → meant */
@@ -47,6 +54,12 @@ export type Store = {
   writeSettings(settings: Settings): Promise<void>;
   readVocabulary(): Promise<Vocabulary>;
   writeVocabulary(vocabulary: Vocabulary): Promise<void>;
+  /**
+   * Read, change and write the vocabulary as one step. Writes to the file run
+   * one at a time, so overlapping updates never lose each other. Returning the
+   * same object means no change and no write.
+   */
+  updateVocabulary(change: (current: Vocabulary) => Vocabulary): Promise<void>;
   /** Read once, then kept in memory. `ANTHROPIC_API_KEY` wins over the key file; null when neither is set. */
   readAnthropicKey(): Promise<string | null>;
   /** The history folder, created on first use. */
@@ -73,7 +86,7 @@ function stringMap(value: unknown): Record<string, string> {
 }
 
 function parseSettings(raw: unknown): Settings {
-  if (!isRecord(raw)) return { ...defaultSettings };
+  if (!isRecord(raw)) return structuredClone(defaultSettings);
   return {
     pins: stringList(raw.pins),
     mutes: stringList(raw.mutes),
@@ -88,7 +101,7 @@ function parseSettings(raw: unknown): Settings {
 }
 
 function parseVocabulary(raw: unknown): Vocabulary {
-  if (!isRecord(raw)) return { ...defaultVocabulary };
+  if (!isRecord(raw)) return structuredClone(defaultVocabulary);
   return {
     seeds: stringList(raw.seeds),
     corrections: stringMap(raw.corrections),
@@ -135,10 +148,26 @@ export function createStore(
     await ensureRoot();
     const target = join(root, name);
     const temp = `${target}.${randomUUID()}.tmp`;
-    await writeFile(temp, `${JSON.stringify(value, null, 2)}\n`, {
-      mode: 0o600,
-    });
-    await rename(temp, target);
+    try {
+      await writeFile(temp, `${JSON.stringify(value, null, 2)}\n`, {
+        mode: 0o600,
+      });
+      await rename(temp, target);
+    } catch (error) {
+      await rm(temp, { force: true });
+      throw error;
+    }
+  }
+
+  // One queue per file: the next write starts when the last one has finished.
+  const queues = new Map<string, Promise<unknown>>();
+  function inQueue<T>(name: string, task: () => Promise<T>): Promise<T> {
+    const run = (queues.get(name) ?? Promise.resolve()).then(task);
+    queues.set(
+      name,
+      run.catch(() => undefined),
+    );
+    return run;
   }
 
   // Read once and kept; a missing key is looked for again so adding it needs no restart.
@@ -148,11 +177,21 @@ export function createStore(
     async readSettings() {
       return parseSettings(await readJson("settings.json"));
     },
-    writeSettings: (settings) => writeJson("settings.json", settings),
+    writeSettings: (settings) =>
+      inQueue("settings.json", () => writeJson("settings.json", settings)),
     async readVocabulary() {
       return parseVocabulary(await readJson("vocabulary.json"));
     },
-    writeVocabulary: (vocabulary) => writeJson("vocabulary.json", vocabulary),
+    writeVocabulary: (vocabulary) =>
+      inQueue("vocabulary.json", () =>
+        writeJson("vocabulary.json", vocabulary),
+      ),
+    updateVocabulary: (change) =>
+      inQueue("vocabulary.json", async () => {
+        const current = parseVocabulary(await readJson("vocabulary.json"));
+        const next = change(current);
+        if (next !== current) await writeJson("vocabulary.json", next);
+      }),
     async readAnthropicKey() {
       if (anthropicKey) return anthropicKey;
       const fromEnv = env.ANTHROPIC_API_KEY?.trim();
@@ -164,6 +203,7 @@ export function createStore(
       await ensureRoot();
       const dir = join(root, "history");
       await mkdir(dir, { recursive: true, mode: 0o700 });
+      await chmod(dir, 0o700);
       return dir;
     },
   };
