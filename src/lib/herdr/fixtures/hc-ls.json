@@ -1,0 +1,78 @@
+{
+  "hidden_finished": 75,
+  "terminals": [
+    {
+      "address": "t79",
+      "agent": "claude-code",
+      "cwd": "/Users/owner/Documents/radar",
+      "state": "live",
+      "status": "blocked",
+      "turn": 23,
+      "where": "dispatch radar / 1"
+    },
+    {
+      "address": "t106",
+      "agent": "npm",
+      "cwd": "/Users/owner/Documents/portfolio-website",
+      "name": "portfolio",
+      "parent": "t79",
+      "state": "live",
+      "turn": 0,
+      "where": "dispatch radar / 1"
+    },
+    {
+      "address": "t11z",
+      "agent": "claude-code",
+      "cwd": "/Users/owner/Documents/ramble",
+      "state": "live",
+      "status": "done",
+      "turn": 1,
+      "where": "dispatch ramble / 1"
+    },
+    {
+      "address": "t13g",
+      "agent": "claude-code",
+      "cwd": "/Users/owner/.herdr/worktrees/ramble/review-pr-38",
+      "state": "live",
+      "status": "idle",
+      "turn": 5,
+      "where": "review PR #38 / 1"
+    },
+    {
+      "address": "t13q",
+      "agent": "claude-code",
+      "cwd": "/Users/owner/.herdr/worktrees/ramble/agent-23-clean-split-match",
+      "state": "live",
+      "status": "working",
+      "turn": 0,
+      "where": "dispatch ramble / #23 clean-split-match"
+    },
+    {
+      "address": "t13r",
+      "agent": "claude-code",
+      "cwd": "/Users/owner/.herdr/worktrees/airmouse/agent-51-update",
+      "state": "live",
+      "status": "error",
+      "turn": 2,
+      "where": "dispatch airmouse / #51 update"
+    },
+    {
+      "address": "t13s",
+      "agent": "claude-code",
+      "cwd": "/Users/owner/Documents/ramble/src",
+      "state": "live",
+      "status": "working",
+      "turn": 0,
+      "where": "tidy the store"
+    },
+    {
+      "address": "t140",
+      "agent": "claude-code",
+      "cwd": "/Users/owner/Documents/notes",
+      "state": "live",
+      "status": "working",
+      "turn": 0,
+      "where": "notes / 1"
+    }
+  ]
+}

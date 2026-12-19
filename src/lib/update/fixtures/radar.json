@@ -1,0 +1,155 @@
+{
+  "data": {
+    "viewer": { "login": "Aabid-A" },
+    "repository": {
+      "defaultBranchRef": {
+        "name": "main",
+        "target": { "statusCheckRollup": { "state": "FAILURE" } }
+      },
+      "openPullRequests": {
+        "nodes": [
+          {
+            "number": 140,
+            "title": "Plan: score papers by novelty",
+            "url": "https://github.com/Aabid-A/radar/pull/140",
+            "isDraft": false,
+            "headRefName": "agent/139-plan",
+            "body": "## Why\nScore them.\n\n## Decisions for you\n### 1. Which score?\n- [ ] Citations (recommended): cheap\n- [ ] Novelty: slower\n\n### 2. Where to show it?\n- [x] The list (recommended)\n- [ ] A chart\n\n### 3. How often?\n- [ ] Daily (recommended)\n- [ ] Weekly\n\n## Assumptions\n- [ ] not a decision\n",
+            "reviewDecision": null,
+            "reviewRequests": { "nodes": [] },
+            "closingIssuesReferences": { "nodes": [] }
+          },
+          {
+            "number": 141,
+            "title": "Speed up the sweep",
+            "url": "https://github.com/Aabid-A/radar/pull/141",
+            "isDraft": false,
+            "headRefName": "agent/135-speed-up-the-sweep",
+            "body": "## Sketch\n...",
+            "reviewDecision": null,
+            "reviewRequests": { "nodes": [] },
+            "closingIssuesReferences": {
+              "nodes": [
+                {
+                  "number": 135,
+                  "labels": { "nodes": [{ "name": "needs-review" }] }
+                }
+              ]
+            }
+          },
+          {
+            "number": 142,
+            "title": "Add the Haiku judge",
+            "url": "https://github.com/Aabid-A/radar/pull/142",
+            "isDraft": false,
+            "headRefName": "agent/137-haiku-judge",
+            "body": "",
+            "reviewDecision": null,
+            "reviewRequests": { "nodes": [] },
+            "closingIssuesReferences": {
+              "nodes": [
+                {
+                  "number": 137,
+                  "labels": { "nodes": [{ "name": "in-progress" }] }
+                }
+              ]
+            }
+          },
+          {
+            "number": 143,
+            "title": "Redraw the sweep arm",
+            "url": "https://github.com/Aabid-A/radar/pull/143",
+            "isDraft": false,
+            "headRefName": "agent/arm",
+            "body": "",
+            "reviewDecision": "CHANGES_REQUESTED",
+            "reviewRequests": { "nodes": [] },
+            "closingIssuesReferences": { "nodes": [] }
+          },
+          {
+            "number": 144,
+            "title": "Try a dark map",
+            "url": "https://github.com/Aabid-A/radar/pull/144",
+            "isDraft": true,
+            "headRefName": "dark-map",
+            "body": "",
+            "reviewDecision": null,
+            "reviewRequests": { "nodes": [] },
+            "closingIssuesReferences": { "nodes": [] }
+          },
+          {
+            "number": 145,
+            "title": "Bump the parser",
+            "url": "https://github.com/Aabid-A/radar/pull/145",
+            "isDraft": true,
+            "headRefName": "bump-parser",
+            "body": "",
+            "reviewDecision": null,
+            "reviewRequests": {
+              "nodes": [{ "requestedReviewer": { "login": "aabid-a" } }]
+            },
+            "closingIssuesReferences": { "nodes": [] }
+          }
+        ]
+      },
+      "openIssues": {
+        "nodes": [
+          {
+            "number": 132,
+            "title": "Judge promising papers as startup ideas",
+            "url": "https://github.com/Aabid-A/radar/issues/132",
+            "labels": { "nodes": [{ "name": "needs-human" }] }
+          },
+          {
+            "number": 137,
+            "title": "Add the Haiku judge",
+            "url": "https://github.com/Aabid-A/radar/issues/137",
+            "labels": {
+              "nodes": [{ "name": "in-progress" }, { "name": "agent" }]
+            }
+          }
+        ]
+      },
+      "mergedPullRequests": {
+        "nodes": [
+          {
+            "number": 138,
+            "title": "Keep the sweep under a second",
+            "url": "https://github.com/Aabid-A/radar/pull/138",
+            "mergedAt": "2026-12-19T05:00:00Z",
+            "closingIssuesReferences": { "nodes": [{ "number": 134 }] }
+          },
+          {
+            "number": 130,
+            "title": "Old work",
+            "url": "https://github.com/Aabid-A/radar/pull/130",
+            "mergedAt": "2026-12-16T12:00:00Z",
+            "closingIssuesReferences": { "nodes": [] }
+          }
+        ]
+      },
+      "closedIssues": {
+        "nodes": [
+          {
+            "number": 134,
+            "title": "The sweep is slow",
+            "url": "https://github.com/Aabid-A/radar/issues/134",
+            "closedAt": "2026-12-19T05:00:05Z"
+          },
+          {
+            "number": 131,
+            "title": "Drop the RSS feed",
+            "url": "https://github.com/Aabid-A/radar/issues/131",
+            "closedAt": "2026-12-19T03:00:00Z"
+          },
+          {
+            "number": 120,
+            "title": "Closed long ago, edited since",
+            "url": "https://github.com/Aabid-A/radar/issues/120",
+            "closedAt": "2026-12-10T03:00:00Z"
+          }
+        ]
+      }
+    }
+  }
+}
