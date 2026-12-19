@@ -1,6 +1,8 @@
 // Parse `gh` output and repo files at the edge into typed shapes.
 import { isRecord } from "@/lib/store";
 
+import { GhError, ghMessages } from "./gh";
+
 export type ListedRepo = {
   name: string;
   owner: string;
@@ -8,6 +10,20 @@ export type ListedRepo = {
   pushedAt: string;
   archived: boolean;
 };
+
+function unexpected(what: string, cause?: unknown): GhError {
+  return new GhError("failed", ghMessages.failed, {
+    cause: cause ?? new Error(what),
+  });
+}
+
+function parseJson(output: string, what: string): unknown {
+  try {
+    return JSON.parse(output);
+  } catch (error) {
+    throw unexpected(what, error);
+  }
+}
 
 function parseRepo(item: unknown): ListedRepo | null {
   if (!isRecord(item)) return null;
@@ -25,15 +41,15 @@ function parseRepo(item: unknown): ListedRepo | null {
 
 /** Parses `gh repo list --json name,owner,description,pushedAt,isArchived`. */
 export function parseRepoList(output: string): ListedRepo[] {
-  const raw: unknown = JSON.parse(output);
-  if (!Array.isArray(raw)) throw new Error("gh repo list: expected a list");
+  const raw = parseJson(output, "gh repo list");
+  if (!Array.isArray(raw)) throw unexpected("gh repo list: expected a list");
   return raw.flatMap((item) => parseRepo(item) ?? []);
 }
 
 /** Parses `gh repo view --json name,owner,description,pushedAt,isArchived`. */
 export function parseRepoView(output: string): ListedRepo {
-  const repo = parseRepo(JSON.parse(output));
-  if (!repo) throw new Error("gh repo view: unexpected output");
+  const repo = parseRepo(parseJson(output, "gh repo view"));
+  if (!repo) throw unexpected("gh repo view: unexpected output");
   return repo;
 }
 

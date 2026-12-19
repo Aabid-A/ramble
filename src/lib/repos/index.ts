@@ -17,12 +17,17 @@ const WATCH_DAYS = 30;
 const LIST_LIMIT = "1000";
 const REPO_FIELDS = "name,owner,description,pushedAt,isArchived";
 
-type Repo = ListedRepo & {
+type Repo = {
+  /** `owner/name`; for a pin whose owner is unknown, just the name. */
+  fullName: string;
+  name: string;
+  owner: string | null;
+  description: string;
   /** Has a `factory.json` at its root. */
   factory: boolean;
   /** Repo name parts, README title words and GLOSSARY.md terms. */
   seedWords: string[];
-  /** "Couldn't check radar" when GitHub failed for this repo alone; null otherwise. */
+  /** Why GitHub couldn't be checked for this repo alone ("Couldn't check radar"); null when it could. */
   checkError: string | null;
 };
 
@@ -32,8 +37,8 @@ type WatchedRepo = Repo & {
 };
 
 /** A setting names a repo as `name` or, for another owner's, `owner/name`. */
-function names(repo: ListedRepo, set: Set<string>): boolean {
-  return set.has(repo.name) || set.has(`${repo.owner}/${repo.name}`);
+function isIn(set: Set<string>, name: string, owner: string | null): boolean {
+  return set.has(name) || (owner !== null && set.has(`${owner}/${name}`));
 }
 
 /**
@@ -50,8 +55,8 @@ function selectWatched(
   const pinned = new Set(settings.pins);
   return repos.filter(
     (repo) =>
-      !names(repo, muted) &&
-      (names(repo, pinned) ||
+      !isIn(muted, repo.name, repo.owner) &&
+      (isIn(pinned, repo.name, repo.owner) ||
         (!repo.archived && Date.parse(repo.pushedAt) >= cutoff)),
   );
 }
@@ -85,7 +90,15 @@ async function describeRepo(gh: Gh, repo: ListedRepo): Promise<Repo> {
       ...(glossary ? glossaryTerms(glossary) : []),
     ]),
   ];
-  return { ...repo, factory: factory !== null, seedWords, checkError: null };
+  return {
+    fullName: `${repo.owner}/${repo.name}`,
+    name: repo.name,
+    owner: repo.owner,
+    description: repo.description,
+    factory: factory !== null,
+    seedWords,
+    checkError: null,
+  };
 }
 
 /** A failure that belongs to one repo, not to `gh` itself. */
@@ -96,28 +109,40 @@ function isRepoFailure(error: unknown): boolean {
   );
 }
 
-function failedRepo(repo: ListedRepo): Repo {
+/** A repo GitHub failed on: only what the pin or listing already told us. */
+function failedRepo(
+  fullName: string,
+  description: string,
+  checkError: string,
+): Repo {
+  const [owner, name] = fullName.includes("/")
+    ? fullName.split("/")
+    : [null, fullName];
   return {
-    ...repo,
+    fullName,
+    name: name ?? fullName,
+    owner,
+    description,
     factory: false,
-    seedWords: nameParts(repo.name),
-    checkError: `Couldn't check ${repo.name}`,
+    seedWords: nameParts(name ?? fullName),
+    checkError,
   };
 }
 
 /**
- * The owner's repos, cached for the session: one listing and one description
- * per repo until `refresh()`. Pins, mutes and focus are applied on each read,
- * so changing them costs no `gh` calls.
+ * The owner's repos, cached for the session: one listing, one description per
+ * repo and one lookup per outside pin until `refresh()`. Mutes and focus apply
+ * on each read at no `gh` cost; a new pin costs only the lookups for that repo.
  */
 export function createRepoCatalog(deps: { gh?: Gh; now?: () => Date } = {}) {
   const gh = deps.gh ?? runGh;
   const now = deps.now ?? (() => new Date());
-  let listed: Promise<ListedRepo[]> | null = null;
+  const listed = new Map<string, Promise<ListedRepo[]>>();
   const described = new Map<string, Promise<Repo>>();
-  const viewed = new Map<string, Promise<ListedRepo>>();
+  // null: GitHub couldn't be asked about this pin; that answer is kept too.
+  const viewed = new Map<string, Promise<ListedRepo | null>>();
 
-  /** Caches a promise by key; a failure is dropped so the next read tries again. */
+  /** Caches a promise by key; a rejection is dropped so the next read tries again. */
   function cached<T>(
     cache: Map<string, Promise<T>>,
     key: string,
@@ -135,76 +160,70 @@ export function createRepoCatalog(deps: { gh?: Gh; now?: () => Date } = {}) {
     return entry;
   }
 
-  function listRepos(): Promise<ListedRepo[]> {
-    if (listed) return listed;
-    const request = gh([
-      "repo",
-      "list",
-      "--limit",
-      LIST_LIMIT,
-      "--json",
-      REPO_FIELDS,
-    ]).then(parseRepoList);
-    listed = request;
-    request.catch(() => {
-      if (listed === request) listed = null;
-    });
-    return request;
-  }
+  const listRepos = () =>
+    cached(listed, "all", () =>
+      gh(["repo", "list", "--limit", LIST_LIMIT, "--json", REPO_FIELDS]).then(
+        parseRepoList,
+      ),
+    );
+
+  /** Looks up a pin the listing doesn't return, e.g. an org's or another owner's repo. */
+  const viewRepo = (pin: string) =>
+    cached(viewed, pin, () =>
+      gh(["repo", "view", pin, "--json", REPO_FIELDS])
+        .then(parseRepoView)
+        .catch((error: unknown) => {
+          if (isRepoFailure(error)) return null;
+          throw error;
+        }),
+    );
 
   /**
-   * Pins the listing doesn't return (another owner's or an org's repo) are
-   * fetched by `owner/name`; one that can't be reached comes back as `missing`.
+   * Pins the listing doesn't return, in pin order: looked up with `gh repo
+   * view` when written as owner/name, flagged when the owner is unknown.
    */
   async function pinnedElsewhere(
     all: ListedRepo[],
     settings: Settings,
-  ): Promise<{ found: ListedRepo[]; missing: ListedRepo[] }> {
-    const wanted = settings.pins.filter(
-      (pin) =>
-        pin.includes("/") && !all.some((repo) => names(repo, new Set([pin]))),
+  ): Promise<{ looked: ListedRepo[]; failed: Repo[] }> {
+    const muted = new Set(settings.mutes);
+    const outside = settings.pins.filter((pin) => {
+      const [owner, name] = pin.includes("/") ? pin.split("/") : [null, pin];
+      return (
+        !all.some((repo) => isIn(new Set([pin]), repo.name, repo.owner)) &&
+        !isIn(muted, name ?? pin, owner)
+      );
+    });
+    const answers = await Promise.all(
+      outside.map((pin) => (pin.includes("/") ? viewRepo(pin) : null)),
     );
-    const found: ListedRepo[] = [];
-    const missing: ListedRepo[] = [];
-    await Promise.all(
-      wanted.map(async (pin) => {
-        try {
-          found.push(
-            await cached(viewed, pin, () =>
-              gh(["repo", "view", pin, "--json", REPO_FIELDS]).then(
-                parseRepoView,
-              ),
-            ),
-          );
-        } catch (error) {
-          if (!isRepoFailure(error)) throw error;
-          const [owner = "", name = pin] = pin.split("/");
-          missing.push({
-            name,
-            owner,
-            description: "",
-            pushedAt: "",
-            archived: false,
-          });
-        }
-      }),
-    );
-    return { found, missing };
+    const looked: ListedRepo[] = [];
+    const failed: Repo[] = [];
+    outside.forEach((pin, i) => {
+      const answer = answers[i];
+      if (answer) looked.push(answer);
+      else if (pin.includes("/")) {
+        failed.push(failedRepo(pin, "", `Couldn't check ${pin}`));
+      } else {
+        failed.push(
+          failedRepo(pin, "", `Couldn't find ${pin}. Pin it as owner/name.`),
+        );
+      }
+    });
+    return { looked, failed };
   }
 
   return {
     /** Forgets everything cached; the page calls it on open. */
     refresh(): void {
-      listed = null;
+      listed.clear();
       described.clear();
       viewed.clear();
     },
     async watched(settings: Settings): Promise<WatchedRepo[]> {
       const all = await listRepos();
-      const { found, missing } = await pinnedElsewhere(all, settings);
-      const muted = new Set(settings.mutes);
-      const watched = selectWatched([...all, ...found], settings, now());
-      const focus = new Set(settings.focus);
+      const { looked, failed } = await pinnedElsewhere(all, settings);
+      const watched = selectWatched([...all, ...looked], settings, now());
       const checked = await Promise.all(
         watched.map((repo) =>
           cached(described, `${repo.owner}/${repo.name}`, () =>
@@ -212,16 +231,18 @@ export function createRepoCatalog(deps: { gh?: Gh; now?: () => Date } = {}) {
           ).catch((error: unknown) => {
             // One repo's failure shows as that repo; a signed-out or missing gh still stops everything.
             if (!isRepoFailure(error)) throw error;
-            return failedRepo(repo);
+            return failedRepo(
+              `${repo.owner}/${repo.name}`,
+              repo.description,
+              `Couldn't check ${repo.name}`,
+            );
           }),
         ),
       );
-      const unreachable = missing
-        .filter((repo) => !names(repo, muted))
-        .map(failedRepo);
-      return [...checked, ...unreachable].map((repo) => ({
+      const focus = new Set(settings.focus);
+      return [...checked, ...failed].map((repo) => ({
         ...repo,
-        focused: names(repo, focus),
+        focused: isIn(focus, repo.name, repo.owner),
       }));
     },
   };
@@ -229,15 +250,23 @@ export function createRepoCatalog(deps: { gh?: Gh; now?: () => Date } = {}) {
 
 export const repoCatalog = createRepoCatalog();
 
-/** Writes the watched repos' seed words into the vocabulary; corrections and nicknames stay. */
+/**
+ * Writes the watched repos' seed words into the vocabulary; corrections and
+ * nicknames stay. When GitHub failed on any repo, the words already seeded stay
+ * too, so one bad read doesn't shrink the vocabulary.
+ */
 export async function seedVocabulary(
   store: Pick<Store, "updateVocabulary">,
   repos: Repo[],
 ): Promise<void> {
-  const seeds = [...new Set(repos.flatMap((repo) => repo.seedWords))].sort();
-  await store.updateVocabulary((vocabulary) =>
-    seeds.join("\n") === vocabulary.seeds.join("\n")
+  const fresh = repos.flatMap((repo) => repo.seedWords);
+  const someFailed = repos.some((repo) => repo.checkError !== null);
+  await store.updateVocabulary((vocabulary) => {
+    const seeds = [
+      ...new Set([...fresh, ...(someFailed ? vocabulary.seeds : [])]),
+    ].sort();
+    return seeds.join("\n") === vocabulary.seeds.join("\n")
       ? vocabulary
-      : { ...vocabulary, seeds },
-  );
+      : { ...vocabulary, seeds };
+  });
 }

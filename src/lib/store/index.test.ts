@@ -1,4 +1,12 @@
-import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -171,5 +179,43 @@ describe("store", () => {
   it("ends the history folder at mode 700", async () => {
     const dir = await createStore(root, {}).historyDir();
     expect((await stat(dir)).mode & 0o777).toBe(0o700);
+  });
+
+  it("drops pins, mutes and focus that aren't a repo name or owner/name", async () => {
+    const store = createStore(root, {});
+    await store.writeSettings(defaultSettings);
+    await writeFile(
+      join(root, "settings.json"),
+      JSON.stringify({
+        pins: ["radar", "acme/tools", "--branch=x/y", "-x", "a b", "a/b/c", ""],
+        mutes: ["--json", "old-cv"],
+        focus: ["$(id)", "airmouse"],
+      }),
+    );
+    const settings = await store.readSettings();
+    expect(settings.pins).toEqual(["radar", "acme/tools"]);
+    expect(settings.mutes).toEqual(["old-cv"]);
+    expect(settings.focus).toEqual(["airmouse"]);
+  });
+
+  it("keeps both of two overlapping settings updates", async () => {
+    const store = createStore(root, {});
+    const pinning = store.updateSettings((s) => ({ ...s, pins: ["radar"] }));
+    const muting = store.updateSettings((s) => ({ ...s, mutes: ["old"] }));
+    await Promise.all([pinning, muting]);
+    expect(await store.readSettings()).toMatchObject({
+      pins: ["radar"],
+      mutes: ["old"],
+    });
+  });
+
+  it("leaves a hand-made key file's mode alone", async () => {
+    const store = createStore(root, {});
+    await store.writeSettings(defaultSettings);
+    await writeFile(join(root, "anthropic-key"), "k\n", { mode: 0o640 });
+    await chmod(join(root, "anthropic-key"), 0o640);
+    await store.readAnthropicKey();
+    await store.writeSettings(defaultSettings);
+    expect((await stat(join(root, "anthropic-key"))).mode & 0o777).toBe(0o640);
   });
 });

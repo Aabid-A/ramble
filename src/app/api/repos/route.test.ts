@@ -70,7 +70,9 @@ describe("GET /api/repos", () => {
     expect(await res.json()).toEqual({
       repos: [
         {
+          fullName: "me/radar",
           name: "radar",
+          owner: "me",
           description: "d",
           factory: true,
           focused: true,
@@ -132,6 +134,7 @@ describe("GET /api/repos", () => {
       done(new Error("exit 1"), "", "dial tcp 10.0.0.1: i/o timeout"),
     );
     const res = await GET(refresh());
+    expect(res.status).toBe(503);
     expect(await res.json()).toEqual({
       error: ghMessages.failed,
       kind: "failed",

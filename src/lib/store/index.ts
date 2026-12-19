@@ -32,6 +32,10 @@ type Vocabulary = {
   nicknames: Record<string, string>;
 };
 
+// A repo is `name` or `owner/name`. Anything else, including a leading "-" that
+// `gh` would read as a flag, is dropped when settings are read.
+const repoName = /^(?!-)[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)?$/;
+
 export const defaultSettings: Settings = {
   pins: [],
   mutes: [],
@@ -52,6 +56,8 @@ export class StoreError extends Error {}
 export type Store = {
   readSettings(): Promise<Settings>;
   writeSettings(settings: Settings): Promise<void>;
+  /** Read, change and write the settings as one step, like `updateVocabulary`. */
+  updateSettings(change: (current: Settings) => Settings): Promise<void>;
   readVocabulary(): Promise<Vocabulary>;
   writeVocabulary(vocabulary: Vocabulary): Promise<void>;
   /**
@@ -85,12 +91,16 @@ function stringMap(value: unknown): Record<string, string> {
   return out;
 }
 
+function repoNameList(value: unknown): string[] {
+  return stringList(value).filter((item) => repoName.test(item));
+}
+
 function parseSettings(raw: unknown): Settings {
   if (!isRecord(raw)) return structuredClone(defaultSettings);
   return {
-    pins: stringList(raw.pins),
-    mutes: stringList(raw.mutes),
-    focus: stringList(raw.focus),
+    pins: repoNameList(raw.pins),
+    mutes: repoNameList(raw.mutes),
+    focus: repoNameList(raw.focus),
     historyOn:
       typeof raw.historyOn === "boolean"
         ? raw.historyOn
@@ -173,10 +183,23 @@ export function createStore(
   // Read once and kept; a missing key is looked for again so adding it needs no restart.
   let anthropicKey: string | null = null;
 
+  function update<T>(
+    name: string,
+    parse: (raw: unknown) => T,
+    change: (current: T) => T,
+  ): Promise<void> {
+    return inQueue(name, async () => {
+      const current = parse(await readJson(name));
+      const next = change(current);
+      if (next !== current) await writeJson(name, next);
+    });
+  }
+
   return {
     async readSettings() {
       return parseSettings(await readJson("settings.json"));
     },
+    updateSettings: (change) => update("settings.json", parseSettings, change),
     writeSettings: (settings) =>
       inQueue("settings.json", () => writeJson("settings.json", settings)),
     async readVocabulary() {
@@ -187,11 +210,7 @@ export function createStore(
         writeJson("vocabulary.json", vocabulary),
       ),
     updateVocabulary: (change) =>
-      inQueue("vocabulary.json", async () => {
-        const current = parseVocabulary(await readJson("vocabulary.json"));
-        const next = change(current);
-        if (next !== current) await writeJson("vocabulary.json", next);
-      }),
+      update("vocabulary.json", parseVocabulary, change),
     async readAnthropicKey() {
       if (anthropicKey) return anthropicKey;
       const fromEnv = env.ANTHROPIC_API_KEY?.trim();

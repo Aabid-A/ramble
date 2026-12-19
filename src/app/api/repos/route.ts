@@ -9,18 +9,7 @@ export async function GET(request: Request): Promise<Response> {
     }
     const repos = await repoCatalog.watched(await store.readSettings());
     await seedVocabulary(store, repos);
-    return Response.json({
-      repos: repos.map(
-        ({ name, description, factory, focused, seedWords, checkError }) => ({
-          name,
-          description,
-          factory,
-          focused,
-          seedWords,
-          checkError,
-        }),
-      ),
-    });
+    return Response.json({ repos });
   } catch (error) {
     if (error instanceof GhError || error instanceof StoreError) {
       const kind = error instanceof GhError ? error.kind : "store";

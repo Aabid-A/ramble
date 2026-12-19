@@ -92,7 +92,11 @@ describe("watched repos", () => {
     const { gh } = fakeGh();
     const repos = await createRepoCatalog({ gh, now }).watched(defaultSettings);
     const radar = repos.find((r) => r.name === "radar");
-    expect(radar).toMatchObject({ factory: true, owner: "Aabid-A" });
+    expect(radar).toMatchObject({
+      factory: true,
+      owner: "Aabid-A",
+      fullName: "Aabid-A/radar",
+    });
     expect(radar?.seedWords).toEqual(["radar", "sweep", "blip"]);
     expect(repos[0]).toMatchObject({
       name: "airmouse",
@@ -235,6 +239,44 @@ describe("pins", () => {
     ]);
   });
 
+  it("flag a bare-name pin the listing doesn't return, and say how to fix it", async () => {
+    const { gh } = fakeGh();
+    const repos = await createRepoCatalog({ gh, now }).watched({
+      ...defaultSettings,
+      pins: ["tools"],
+    });
+    expect(repos.find((r) => r.name === "tools")).toMatchObject({
+      owner: null,
+      checkError: "Couldn't find tools. Pin it as owner/name.",
+    });
+  });
+
+  it("keep pin order and show the full owner/name", async () => {
+    const { gh } = fakeGh();
+    const repos = await createRepoCatalog({ gh, now }).watched({
+      ...defaultSettings,
+      pins: ["acme/tools", "acme/gone"],
+    });
+    expect(repos.slice(-2).map((r) => r.fullName)).toEqual([
+      "acme/tools",
+      "acme/gone",
+    ]);
+  });
+
+  it("ask once about a pin that can't be reached, until refreshed", async () => {
+    const { gh, calls } = fakeGh();
+    const catalog = createRepoCatalog({ gh, now });
+    const settings = { ...defaultSettings, pins: ["acme/gone"] };
+    await catalog.watched(settings);
+    const views = () => calls.filter((c) => c[1] === "view").length;
+    expect(views()).toBe(1);
+    await catalog.watched(settings);
+    expect(views()).toBe(1);
+    catalog.refresh();
+    await catalog.watched(settings);
+    expect(views()).toBe(2);
+  });
+
   it("show a pin that can't be reached as that repo", async () => {
     const { gh } = fakeGh();
     const repos = await createRepoCatalog({ gh, now }).watched({
@@ -242,12 +284,61 @@ describe("pins", () => {
       pins: ["acme/gone"],
     });
     expect(repos.find((r) => r.name === "gone")?.checkError).toBe(
-      "Couldn't check gone",
+      "Couldn't check acme/gone",
+    );
+  });
+});
+
+describe("unexpected gh output", () => {
+  it("is a typed error when the listing is garbage", async () => {
+    const gh: Gh = async () => "<html>";
+    await expect(
+      createRepoCatalog({ gh, now }).watched(defaultSettings),
+    ).rejects.toThrow(GhError);
+  });
+
+  it("marks one pin whose lookup is garbage and keeps the rest", async () => {
+    const { gh: base } = fakeGh();
+    const gh: Gh = async (args) =>
+      args[1] === "view" ? "not json" : base(args);
+    const repos = await createRepoCatalog({ gh, now }).watched({
+      ...defaultSettings,
+      pins: ["acme/tools"],
+    });
+    expect(repos.map((r) => r.name)).toEqual([
+      "airmouse",
+      "public-throwaway",
+      "radar",
+      "tools",
+    ]);
+    expect(repos.find((r) => r.name === "tools")?.checkError).toBe(
+      "Couldn't check acme/tools",
     );
   });
 });
 
 describe("seedVocabulary", () => {
+  it("keeps the words already seeded when GitHub failed on a repo", async () => {
+    let saved = { ...defaultVocabulary, seeds: ["blip", "radar", "sweep"] };
+    const store = {
+      updateVocabulary: async (change: (v: typeof saved) => typeof saved) => {
+        saved = change(saved);
+      },
+    };
+    await seedVocabulary(store, [
+      {
+        fullName: "me/radar",
+        name: "radar",
+        owner: "me",
+        description: "",
+        factory: false,
+        seedWords: ["radar"],
+        checkError: "Couldn't check radar",
+      },
+    ]);
+    expect(saved.seeds).toEqual(["blip", "radar", "sweep"]);
+  });
+
   it("writes the seed words and keeps corrections and nicknames", async () => {
     let saved = {
       ...defaultVocabulary,
@@ -282,13 +373,12 @@ describe("seedVocabulary", () => {
     };
     await seedVocabulary(store, [
       {
+        fullName: "me/a",
         name: "a",
         owner: "me",
         description: "",
-        pushedAt: "",
         factory: false,
         seedWords: ["a"],
-        archived: false,
         checkError: null,
       },
     ]);
