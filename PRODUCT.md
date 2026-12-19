@@ -10,49 +10,82 @@ Ramble: talk to my GitHub repos and code factory by voice from my laptop.
 
 ## Who it's for
 
-<!-- The people, and what they are doing when they reach for this. One or two sentences. -->
+Me, for now: one person on one Mac, using my own `gh` login. It keeps me aware
+of what my agents have been cooking up when I come back after time away: after
+going out, after waking up, sometimes after a day or more. Others may clone it
+for themselves later, so each person's data stays on their own machine.
 
 ## The problem
 
-<!-- What goes wrong for them today, in their words. -->
+- **Catching up is slow.** To see where a repo stands and what is left, I open
+  each one on GitHub. I want a summary of what my agents worked on, so my time
+  goes where it is needed.
+- **Ideas get lost.** Dictating is easier than typing, takes less
+  concentration and works when I'm out and about. I want to ramble and have it
+  land as issues in the right repo, often several repos in one go.
+- **Words cost tokens.** What I say should reach a model in as few tokens as
+  possible.
+- **I want to learn NLP.** This is my NLP project: seeing how a ramble is
+  broken down, segmented and allocated is part of the point.
 
 ## Goals
 
-<!-- What must be true for this to have worked. For each goal give the metric, its target, and where the owner reads the number. -->
-
 | Goal | Metric | Target |
 |---|---|---|
-| | | |
+| Right repo | Share of segments filed to the repo Ramble picked, with no change by me | 95% or more |
+| Right draft | Share of drafts filed without a redo | 85% or more |
+| Catch up quickly | Time from opening Ramble to the first update line | under 5 s |
+| Ramble to drafts | Time from the stop tap to drafts, for a 30-second ramble | under 8 s |
+| Few tokens | Median model tokens per ramble, in plus out | under 1,500 |
+
+Every number is worked out from Ramble's local history and shown in its stats
+line.
 
 ## Non-goals
 
-<!-- What this will not do, however reasonable it sounds. An idea that needs one of these
-becomes a decision for you. -->
+1. Ramble does not write code. It files issues, reports and passes on my
+   steering; agents build.
+2. No cloud hosting. Audio, transcriptions and history stay on my Mac; only a
+   ramble's cleaned text goes to the model.
+3. Nothing changes on GitHub without my spoken yes.
+4. No always-on microphone: no wake word, no listening without a tap.
+5. No merging pull requests or deleting anything by voice.
 
 ## Principles
 
-<!-- Ranked: when two pull against each other, the higher one wins. Three to five, e.g.
-1. Fast before feature-rich.
-2. Plain words before clever ones.
--->
+1. **Easy before clever.** I speak and it works, with little concentration.
+2. **Accurate before fast.** A wrong draft costs me more time than a slow one.
+   When unsure, Ramble asks instead of guessing.
+3. **Fast before feature-rich.** Quick to respond, quick to pick the repo.
+4. **Few tokens.** Local first; at most one small-model call per ramble.
+5. **Every NLP stage can be seen.** Each stage's input and output can be
+   inspected, and explained with a diagram.
 
 ## Voice
 
-<!-- Who is speaking to whom? Give the words people use for the main objects and
-actions, terms to avoid, and one example each of a button, a success message and
-an error with a recovery action. Say how the tone changes when work is at risk. -->
+I speak to Ramble and it speaks back. Words: **ramble**, **update**, **repo**,
+**issue**, **draft**, **segment**, **stage**; the update's parts are **Needs
+you**, **In flight** and **Done** (see `GLOSSARY.md`). Ramble's sentences are
+short and the same shape every time, so I know at a glance what needs action.
+
+- A button: "Start a ramble".
+- Success: "Filed 2 issues: airmouse #31, radar #12."
+- Error with a way out: "Couldn't reach GitHub. Your drafts are kept. Say
+  'file them' to try again."
+
+When work is at risk (filing, replying, approving) Ramble reads back what it
+will do and waits for my yes.
 
 ## What good looks like
 
-<!-- Products, screens or moments that set the bar, and what you take from each. -->
+A clean, easy UI with one cinematic lead: the voice visual, which turns into a
+hologram of the stages (an Iron Man-style idea, in Ramble's own colours) so I
+can watch a ramble get segmented and allocated. Speed and efficiency: no
+wasted tokens. I engage with my projects by voice, and Ramble works alongside
+Herdr, where I deploy my agents.
 
 ## Open questions
 
-<!-- What you have not decided. A planner turns these into decisions for you, not answers. -->
-
-- The issue schema.
-- What the update covers and how I answer it.
-- Which actions need my confirmation.
-- How it picks the repo.
-- How it learns my vocabulary.
-- What the first version leaves out.
+None open. Settled in the grill session on issue #8. Later work (phone over
+Tailscale, scheduled updates, starting Herdr agents, training on the history)
+is listed in `docs/plans/8-ramble/spec.md`.
