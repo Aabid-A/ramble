@@ -1,22 +1,31 @@
-import { GhError, listWatchedRepos } from "@/lib/repos";
-import { store } from "@/lib/store";
+import { GhError, repoCatalog, seedVocabulary } from "@/lib/repos";
+import { store, StoreError } from "@/lib/store";
 
-export async function GET(): Promise<Response> {
+/** `?refresh=1` re-reads GitHub; the page sends it on open. */
+export async function GET(request: Request): Promise<Response> {
   try {
-    const repos = await listWatchedRepos(await store.readSettings());
+    if (new URL(request.url).searchParams.has("refresh")) {
+      repoCatalog.refresh();
+    }
+    const repos = await repoCatalog.watched(await store.readSettings());
+    await seedVocabulary(store, repos);
     return Response.json({
-      repos: repos.map(({ name, description, factory, seedWords }) => ({
-        name,
-        description,
-        factory,
-        seedWords,
-      })),
+      repos: repos.map(
+        ({ name, description, factory, focused, seedWords }) => ({
+          name,
+          description,
+          factory,
+          focused,
+          seedWords,
+        }),
+      ),
     });
   } catch (error) {
-    if (error instanceof GhError) {
+    if (error instanceof GhError || error instanceof StoreError) {
+      const kind = error instanceof GhError ? error.kind : "store";
       return Response.json(
-        { error: error.message, kind: error.kind },
-        { status: 503 },
+        { error: error.message, kind },
+        { status: error instanceof GhError ? 503 : 500 },
       );
     }
     throw error;

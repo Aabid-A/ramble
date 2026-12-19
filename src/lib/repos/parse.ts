@@ -1,4 +1,5 @@
 // Parse `gh` output and repo files at the edge into typed shapes.
+import { isRecord } from "@/lib/store";
 
 export type ListedRepo = {
   name: string;
@@ -6,10 +7,6 @@ export type ListedRepo = {
   description: string;
   pushedAt: string;
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /** Parses `gh repo list --json name,owner,description,pushedAt,isArchived`. */
 export function parseRepoList(output: string): ListedRepo[] {

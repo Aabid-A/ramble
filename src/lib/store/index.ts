@@ -1,4 +1,5 @@
 // The only module that reads or writes ~/.ramble/ (see ARCHITECTURE.md, ADR 0001).
+import { randomUUID } from "node:crypto";
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -38,18 +39,21 @@ export const defaultVocabulary: Vocabulary = {
   nicknames: {},
 };
 
+/** A file in ~/.ramble/ the owner can fix; the message says how. */
+export class StoreError extends Error {}
+
 export type Store = {
   readSettings(): Promise<Settings>;
   writeSettings(settings: Settings): Promise<void>;
   readVocabulary(): Promise<Vocabulary>;
   writeVocabulary(vocabulary: Vocabulary): Promise<void>;
-  /** `ANTHROPIC_API_KEY` wins over the key file; null when neither is set. */
+  /** Read once, then kept in memory. `ANTHROPIC_API_KEY` wins over the key file; null when neither is set. */
   readAnthropicKey(): Promise<string | null>;
   /** The history folder, created on first use. */
   historyDir(): Promise<string>;
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -68,7 +72,7 @@ function stringMap(value: unknown): Record<string, string> {
   return out;
 }
 
-export function parseSettings(raw: unknown): Settings {
+function parseSettings(raw: unknown): Settings {
   if (!isRecord(raw)) return { ...defaultSettings };
   return {
     pins: stringList(raw.pins),
@@ -83,7 +87,7 @@ export function parseSettings(raw: unknown): Settings {
   };
 }
 
-export function parseVocabulary(raw: unknown): Vocabulary {
+function parseVocabulary(raw: unknown): Vocabulary {
   if (!isRecord(raw)) return { ...defaultVocabulary };
   return {
     seeds: stringList(raw.seeds),
@@ -116,18 +120,29 @@ export function createStore(
 
   async function readJson(name: string): Promise<unknown> {
     const text = await readText(name);
-    return text === null ? null : JSON.parse(text);
+    if (text === null) return null;
+    try {
+      return JSON.parse(text);
+    } catch (error) {
+      throw new StoreError(
+        `${join(root, name)} isn't valid JSON. Fix or delete it, then reload.`,
+        { cause: error },
+      );
+    }
   }
 
   async function writeJson(name: string, value: unknown): Promise<void> {
     await ensureRoot();
     const target = join(root, name);
-    const temp = `${target}.tmp`;
+    const temp = `${target}.${randomUUID()}.tmp`;
     await writeFile(temp, `${JSON.stringify(value, null, 2)}\n`, {
       mode: 0o600,
     });
     await rename(temp, target);
   }
+
+  // Read once and kept; a missing key is looked for again so adding it needs no restart.
+  let anthropicKey: string | null = null;
 
   return {
     async readSettings() {
@@ -139,10 +154,11 @@ export function createStore(
     },
     writeVocabulary: (vocabulary) => writeJson("vocabulary.json", vocabulary),
     async readAnthropicKey() {
+      if (anthropicKey) return anthropicKey;
       const fromEnv = env.ANTHROPIC_API_KEY?.trim();
-      if (fromEnv) return fromEnv;
       const fromFile = (await readText("anthropic-key"))?.trim();
-      return fromFile ? fromFile : null;
+      anthropicKey = fromEnv || fromFile || null;
+      return anthropicKey;
     },
     async historyDir() {
       await ensureRoot();

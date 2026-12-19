@@ -1,9 +1,14 @@
-import { mkdtemp, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { createStore, defaultSettings, defaultVocabulary } from "./index";
+import {
+  createStore,
+  defaultSettings,
+  defaultVocabulary,
+  StoreError,
+} from "./index";
 
 let root: string;
 
@@ -76,5 +81,46 @@ describe("store", () => {
     const dir = await createStore(root, {}).historyDir();
     expect(dir).toBe(join(root, "history"));
     expect((await stat(dir)).isDirectory()).toBe(true);
+  });
+
+  it("keeps files private to the owner, with no temp files left", async () => {
+    const store = createStore(root, {});
+    await store.writeSettings(defaultSettings);
+    await store.writeVocabulary(defaultVocabulary);
+    expect((await stat(join(root, "settings.json"))).mode & 0o777).toBe(0o600);
+    expect((await stat(join(root, "vocabulary.json"))).mode & 0o777).toBe(
+      0o600,
+    );
+    expect((await readdir(root)).sort()).toEqual([
+      "settings.json",
+      "vocabulary.json",
+    ]);
+  });
+
+  it("explains a corrupt settings or vocabulary file instead of crashing", async () => {
+    const store = createStore(root, {});
+    await store.writeSettings(defaultSettings);
+    await writeFile(join(root, "settings.json"), "{ nope");
+    await writeFile(join(root, "vocabulary.json"), "");
+    await expect(store.readSettings()).rejects.toThrow(StoreError);
+    await expect(store.readSettings()).rejects.toThrow(/Fix or delete it/);
+    await expect(store.readVocabulary()).rejects.toThrow(StoreError);
+  });
+
+  it("reads the key once and keeps it in memory", async () => {
+    const store = createStore(root, {});
+    await store.writeSettings(defaultSettings);
+    await writeFile(join(root, "anthropic-key"), "first\n");
+    expect(await store.readAnthropicKey()).toBe("first");
+    await writeFile(join(root, "anthropic-key"), "second\n");
+    expect(await store.readAnthropicKey()).toBe("first");
+  });
+
+  it("looks again for a key that was missing", async () => {
+    const store = createStore(root, {});
+    expect(await store.readAnthropicKey()).toBeNull();
+    await store.writeSettings(defaultSettings);
+    await writeFile(join(root, "anthropic-key"), "added\n");
+    expect(await store.readAnthropicKey()).toBe("added");
   });
 });
