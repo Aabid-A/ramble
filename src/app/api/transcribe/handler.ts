@@ -1,0 +1,64 @@
+// One HTTP request, one transcription. POST with the recorded audio as the body
+// transcribes it and keeps it; POST ?retry=<audioId> runs the kept audio again;
+// DELETE ?id=<audioId> drops it once the ramble is filed or dropped.
+
+import {
+  TranscriptionError,
+  maxAudioBytes,
+  type Transcriber,
+  type VocabularyWords,
+} from "@/lib/transcription";
+
+export async function handleTranscribe(
+  request: Request,
+  transcriber: Transcriber,
+  readVocabulary: () => Promise<VocabularyWords>,
+): Promise<Response> {
+  const url = new URL(request.url);
+  try {
+    if (request.method === "DELETE") {
+      const id = url.searchParams.get("id");
+      if (!id) return failure(400, "unknown-audio", "Send ?id=<audio id>.");
+      await transcriber.discard(id);
+      return new Response(null, { status: 204 });
+    }
+
+    const vocabulary = await readVocabulary();
+    const retry = url.searchParams.get("retry");
+    if (retry) {
+      return json(await transcriber.retry(retry, vocabulary));
+    }
+
+    const declared = Number(request.headers.get("content-length") ?? 0);
+    if (declared > maxAudioBytes) {
+      return failure(413, "no-audio", "The recording is too large.");
+    }
+    const audio = new Uint8Array(await request.arrayBuffer());
+    if (audio.byteLength > maxAudioBytes) {
+      return failure(413, "no-audio", "The recording is too large.");
+    }
+    return json(await transcriber.transcribeNew(audio, vocabulary));
+  } catch (error) {
+    if (error instanceof TranscriptionError) {
+      const status =
+        error.code === "no-audio"
+          ? 400
+          : error.code === "unknown-audio"
+            ? 404
+            : 500;
+      return Response.json(
+        { error: error.code, message: error.message, audioId: error.audioId },
+        { status, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    throw error;
+  }
+}
+
+function json(body: unknown): Response {
+  return Response.json(body, { headers: { "Cache-Control": "no-store" } });
+}
+
+function failure(status: number, code: string, message: string): Response {
+  return Response.json({ error: code, message }, { status });
+}
