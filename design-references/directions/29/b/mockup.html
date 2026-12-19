@@ -71,6 +71,9 @@ function drawerList(active) {
     : stageRow(st, k, active, MOBILE ? 40 : 36)).join("");
 }
 
+// desktop speaking: the visual's centre and the list column's left edge
+const SPEAK_CX = 352, SPEAK_LIST = 688;
+
 function layoutB(state, ph) {
   const top = MOBILE ? 48 : 56, foot = MOBILE ? 88 : 56;
   const drawer = state === "split";
@@ -101,10 +104,12 @@ function layoutB(state, ph) {
   const cx = W / 2;
   let vis;
   if (MOBILE) vis = review || speaking ? { cx, cy: 178, S: 52 } : state === "split" ? { cx, cy: 330, S: 90 } : { cx, cy: 300, S: 104 };
-  else {
-    // the visual rises and shrinks as the review column (or the update list) takes the screen
-    const k = speaking ? 1 : rv;
-    vis = { cx, cy: lerp(state === "split" ? 320 : 330, 122, k), S: lerp(170, 56, k) };
+  else if (speaking) {
+    // the update playing: the visual keeps its listening size, left of the list column
+    vis = { cx: SPEAK_CX, cy: 330, S: 170 };
+  } else {
+    // the visual rises and shrinks as the review column takes the screen
+    vis = { cx, cy: lerp(state === "split" ? 320 : 330, 122, rv), S: lerp(170, 56, rv) };
   }
 
   // the centred block under the visual
@@ -114,12 +119,13 @@ function layoutB(state, ph) {
       <button class="pill solid">Start a ramble${MOBILE ? "" : " <kbd>Space</kbd>"}</button><button class="pill">Play update${MOBILE ? "" : " <kbd>U</kbd>"}</button></div>
       ${MOBILE ? "" : `<div class="mono i40" style="margin-top:16px">Space to talk · U to hear the update · Esc to stop</div>`}</div>`;
   } else if (state === "speaking") {
-    // the update playing: the full list under the small visual, the item being read marked
-    const head = `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:${MOBILE ? 16 : 22}px"><h1 class="display" style="font-size:${MOBILE ? 44 : 56}px">Needs you</h1><button class="pill">Stop${MOBILE ? "" : " <kbd>Esc</kbd>"}</button></div>`;
+    // the update playing, the item being read marked. Phones: the full list under the small visual.
+    // Desktop: the visual at its listening size with the display line under it, the list in a column beside it
+    const head = `<div class="row" style="justify-content:space-between;align-items:flex-end;margin-bottom:16px"><h1 class="display" style="font-size:44px">Needs you</h1><button class="pill">Stop</button></div>`;
     html += MOBILE
       ? `<section class="abs" style="left:16px;right:16px;top:256px;bottom:${foot}px;overflow:hidden">${head}${updateList()}</section>`
-      : `<section class="abs" style="left:50%;width:1000px;margin-left:-500px;top:184px;bottom:${foot}px;overflow:hidden">${head}
-           <div class="row" style="align-items:flex-start;gap:80px"><div style="flex:0 0 480px">${updatePart(0)}${updatePart(1)}</div><div style="flex:1">${updatePart(2, true)}</div></div></section>`;
+      : `<div class="abs" style="left:${SPEAK_CX - 300}px;width:600px;bottom:${foot + 40}px;text-align:center"><h1 class="display" style="font-size:88px">Needs you</h1><button class="pill" style="margin-top:22px">Stop <kbd>Esc</kbd></button></div>
+         <section class="abs" style="left:${SPEAK_LIST}px;width:520px;top:${top + 40}px;bottom:${foot}px;overflow:hidden">${updateList()}</section>`;
   } else if (state === "listening") {
     html += `<div class="abs" style="${below};text-align:center"><div class="mono acc" style="margin-bottom:14px"><span class="dot"></span>00:14</div>
       <h1 class="display" style="font-size:${MOBILE ? 48 : 88}px">Listening</h1>

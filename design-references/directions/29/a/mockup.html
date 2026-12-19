@@ -134,10 +134,10 @@ function layoutA(state, ph) {
     nodes = [0, 1, 2].map((k) => ({ x: v0.cx + v0.S * 1.95, y: v0.cy - 120 + k * 84, w: 120, h: 64 }));
   }
 
-  // the update list while it plays
+  // the update list while it plays (on phones a sheet that stops above the repo strip)
   if (speaking) {
     html += MOBILE
-      ? `<section class="abs ht" style="left:0;right:0;top:${row + 168}px;bottom:0;padding:20px 16px 0;background:var(--bg);overflow:hidden">
+      ? `<section class="abs ht" style="left:0;right:0;top:${row + 168}px;bottom:${foot}px;padding:20px 16px 0;background:var(--bg);overflow:hidden">
            <div class="row" style="justify-content:space-between;margin-bottom:16px"><h1 class="display" style="font-size:44px">Needs you</h1><button class="pill">Stop</button></div>${updateList()}</section>`
       : `<section class="abs hl" style="right:0;top:${top}px;bottom:${foot}px;width:${panelW}px;padding:28px 40px 24px;overflow:hidden">${updateList()}</section>`;
   }

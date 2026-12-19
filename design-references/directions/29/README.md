@@ -9,6 +9,7 @@ tokens (`src/styles/tokens.css`), so only the direction changes.
 | Stage panel | Left rail, a 48px hairline column when collapsed, the seven-stage list (264px) when open; a single row naming the current stage on phones | A handle in the bottom bar; open, a short seven-stage list above it (the three rows around the current stage on phones) |
 | Review panel | Right column, 520px, beside the visual; a bottom sheet on phones | The visual shrinks to the top; the drafts stack in one centred 520px reading column |
 | Display line | Bottom left, left-aligned | Centred under the visual |
+| Update playing | The ring beside the update list in the right column; on phones a sheet over the lower screen, above the repo strip | The ring at its listening size with the display line under it, the update list in a column beside it; on phones the list under a small ring |
 | How it works | Stage list on the left, the flow as five steps on one hairline, then a table of the worked example | Stage list on the left, text beside the worked example drawn as the diagram (words to repo sums) |
 | Count, stats, repos | Count line in the header, repo strip and stats line in the footer | Count line and repo strip in the header, stats line in the footer |
 
