@@ -12,22 +12,28 @@ import {
   SpeechError,
   type Speech,
   type SpeechAudio,
+  type SpeechErrorCode,
 } from "./speech";
 
 // Runs one program with an argument array. Tests pass a fake in its place.
 export type Run = (file: string, args: readonly string[]) => Promise<void>;
 
+// A hung `say` or `afconvert` is killed after this long, so a request cannot stay open.
+const commandTimeoutMs = 20_000;
+
 const execFileAsync = promisify(execFile);
 
-export const runProgram: Run = async (file, args) => {
-  await execFileAsync(file, [...args]);
+const runProgram: Run = async (file, args) => {
+  await execFileAsync(file, [...args], { timeout: commandTimeoutMs });
 };
 
-export type SaySettings = {
+type SaySettings = {
   // The voice name from settings. Undefined means the system voice.
   voice?: string;
   run?: Run;
 };
+
+type StepCode = Exclude<SpeechErrorCode, "invalid-sentence">;
 
 export function createSaySpeech(settings: SaySettings = {}): Speech {
   const run = settings.run ?? runProgram;
@@ -76,15 +82,30 @@ export function createSaySpeech(settings: SaySettings = {}): Speech {
 }
 
 async function step(
-  code: "say-failed" | "convert-failed",
+  code: StepCode,
   run: Run,
   file: string,
   args: readonly string[],
 ) {
   try {
     await run(file, args);
-  } catch {
+  } catch (cause) {
     // The sentence is left out of the message: it is the owner's speech.
-    throw new SpeechError(code, `${file} could not finish.`);
+    if (isMissingProgram(cause)) {
+      throw new SpeechError(
+        code,
+        `${file} was not found. It comes with macOS, so run Ramble on the Mac itself.`,
+        { cause },
+      );
+    }
+    throw new SpeechError(
+      code,
+      `${file} could not finish. Try again; if it keeps failing, run "${file} hello" in Terminal.`,
+      { cause },
+    );
   }
+}
+
+function isMissingProgram(error: unknown): boolean {
+  return error instanceof Error && "code" in error && error.code === "ENOENT";
 }

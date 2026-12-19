@@ -69,6 +69,32 @@ describe("createSaySpeech", () => {
     expect(error).toMatchObject({ code: "convert-failed" });
   });
 
+  it("keeps the original error as the cause and names a missing program", async () => {
+    const missing = Object.assign(new Error("spawn say ENOENT"), {
+      code: "ENOENT",
+    });
+    const run: Run = async () => {
+      throw missing;
+    };
+    const error = await createSaySpeech({ run })
+      .speak("Hi")
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "say-failed", cause: missing });
+    expect((error as Error).message).toMatch(
+      /was not found.*run Ramble on the Mac/,
+    );
+  });
+
+  it("gives a failing program a message with a next step", async () => {
+    const { run } = fakeRun({ failOn: "say" });
+    const error = await createSaySpeech({ run })
+      .speak("Hi")
+      .catch((e: unknown) => e);
+    expect((error as Error).message).toMatch(
+      /could not finish.*run "say hello"/,
+    );
+  });
+
   it("rejects an empty or over-long sentence before running anything", async () => {
     const { run, calls } = fakeRun();
     const speech = createSaySpeech({ run });

@@ -26,9 +26,9 @@ flowchart LR
 
 ## Why render one sentence at a time
 
-A list of sentences is rendered one request at a time. The first sentence comes
-back, and plays, while the second is still rendering. The owner hears Ramble
-start sooner, and a long list never waits for its last sentence.
+The route renders one sentence per request, so a caller that asks one sentence
+at a time gets the first back before the rest are rendered. This is by design.
+No page calls the route yet, so the timing is not measured.
 
 ## Where the code lives
 
@@ -41,7 +41,9 @@ start sooner, and a long list never waits for its last sentence.
 - `src/app/api/speech/` is the route. `POST /api/speech` with
   `{"sentence": "..."}` returns the WAV for that one sentence.
 
-The voice comes from settings. With no voice set, `say` uses the system voice.
+The route always uses the system voice for now, because Ramble has no settings
+yet (issue #19). `createSaySpeech` already takes a `voice` option, so settings can
+pass the voice in once they exist.
 
 ## Replacing the voice later
 
@@ -51,7 +53,8 @@ of the same interface, returning the same kind of audio. Nothing outside
 
 ## When it fails
 
-`say` or `afconvert` that cannot finish gives a `SpeechError` with the code
-`say-failed` or `convert-failed`. The route answers with HTTP 500 and a plain
-message, and the page can tell the owner what failed. A sentence that is empty
+`say` or `afconvert` that cannot finish, including one killed after 20 seconds,
+gives a `SpeechError` with the code `say-failed` or `convert-failed`. The error
+keeps the original cause. A missing program gets a message saying to run Ramble
+on the Mac. The route answers with HTTP 500 and that message. A sentence that is empty
 or longer than 2000 characters gives `invalid-sentence` and HTTP 400.
