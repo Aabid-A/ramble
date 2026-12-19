@@ -1,0 +1,445 @@
+// A ramble end to end: transcription, cleaning, splitting, matching and
+// drafting in order, each stage reported as it finishes; then the read-back and
+// the owner's answers. Writes to GitHub only through `lib/filing`.
+import { parseCommand } from "@/lib/commands";
+import {
+  maxDrafts,
+  type Draft,
+  type DraftFailure,
+  type DraftSegment,
+  type Drafter,
+  type RepoInfo,
+} from "@/lib/drafting";
+import {
+  confirmReadBack,
+  fileDrafts,
+  filedSay,
+  readBack,
+  type FilingDraft,
+} from "@/lib/filing";
+import { runCodeStages, type StageInputs } from "@/lib/pipeline";
+import type { OpenIssues } from "@/lib/pipeline/match-issues";
+import type { Gh } from "@/lib/repos/gh";
+import { parseRepoRef, type Store } from "@/lib/store";
+import type { Transcriber, VocabularyWords } from "@/lib/transcription";
+
+import type { DraftState, Ramble } from "./types";
+
+export type { Ramble, DraftState } from "./types";
+
+export type WatchedForRamble = {
+  fullName: string;
+  name: string;
+  description: string;
+  seedWords: string[];
+  focused: boolean;
+  factory: boolean;
+};
+
+export type Deps = {
+  transcriber: Transcriber;
+  drafter: Drafter;
+  store: Pick<
+    Store,
+    | "readVocabulary"
+    | "updateVocabulary"
+    | "readPendingRamble"
+    | "writePendingRamble"
+  >;
+  gh: Gh;
+  /** The watched repos. */
+  watched: () => Promise<WatchedForRamble[]>;
+  /** Open issues per repo, for issue matching. */
+  openIssues: (repos: string[]) => Promise<OpenIssues>;
+  clock?: () => number;
+};
+
+/** What the route streams, one JSON line each. */
+export type RambleEvent =
+  | { type: "transcription"; audioId: string; text: string; ms: number }
+  | {
+      type: "stage";
+      stage: string;
+      output: unknown;
+      ms: number;
+      events: unknown[];
+    }
+  | {
+      type: "drafting";
+      ms: number;
+      drafts: Draft[];
+      tokens: { input: number; output: number };
+    }
+  | { type: "say"; say: string; ramble: Ramble }
+  | { type: "error"; message: string; audioId?: string };
+
+const shortName = (repo: string) => repo.split("/").pop() ?? repo;
+
+function repoInfos(watched: WatchedForRamble[]): RepoInfo[] {
+  return watched.map((r) => ({
+    fullName: r.fullName,
+    description: r.description,
+  }));
+}
+
+/** The question for the first unsure draft: "{A} or {B}?" */
+export function question(ramble: Ramble): string | null {
+  const open = ramble.drafts.find(
+    (d) => d.status === "pending" && d.draft.repo === null,
+  );
+  if (!open) return null;
+  const names = open.draft.unsure.map(shortName);
+  const last = names.pop();
+  return names.length === 0 ? `${last}?` : `${names.join(", ")} or ${last}?`;
+}
+
+function filingDrafts(ramble: Ramble): FilingDraft[] {
+  return ramble.drafts.flatMap((d, i) =>
+    d.status === "pending" && d.draft.repo !== null
+      ? [
+          {
+            n: i + 1,
+            draft: { ...d.draft, repo: d.draft.repo },
+            factory: d.factory,
+            cleaned: ramble.segments
+              .filter((s) => d.draft.segmentIds.includes(s.id))
+              .map((s) => s.text)
+              .join(" "),
+          },
+        ]
+      : [],
+  );
+}
+
+async function save(deps: Deps, ramble: Ramble | null) {
+  await deps.store.writePendingRamble(ramble);
+}
+
+/** Moves a ramble to its next step: ask, or read back. */
+function advance(ramble: Ramble): Ramble {
+  const ask = question(ramble);
+  if (ask) return { ...ramble, phase: "asking", say: ask };
+  return {
+    ...ramble,
+    phase: "readback",
+    say: readBack(filingDrafts(ramble)).say,
+  };
+}
+
+function toDraftStates(drafts: Draft[], factories: Set<string>): DraftState[] {
+  return drafts.slice(0, maxDrafts).map((draft) => ({
+    draft,
+    status: "pending",
+    factory: draft.repo !== null && factories.has(draft.repo),
+    error: null,
+    url: null,
+    label: null,
+  }));
+}
+
+/** Runs the stages on recorded audio and yields each as it finishes. */
+export async function* runRamble(
+  audio: Uint8Array,
+  deps: Deps,
+): AsyncGenerator<RambleEvent> {
+  const clock = deps.clock ?? (() => performance.now());
+  const vocabulary = await deps.store.readVocabulary();
+  const words: VocabularyWords = vocabulary;
+  const watched = await deps.watched();
+  const issues = deps
+    .openIssues(watched.map((r) => r.fullName))
+    .catch(() => ({}));
+
+  const started = clock();
+  let transcription;
+  try {
+    transcription = await deps.transcriber.transcribeNew(audio, words);
+  } catch (error) {
+    yield {
+      type: "error",
+      message: error instanceof Error ? error.message : "Transcription failed.",
+      audioId: (error as { audioId?: string }).audioId,
+    };
+    return;
+  }
+  yield {
+    type: "transcription",
+    audioId: transcription.audioId,
+    text: transcription.text,
+    ms: clock() - started,
+  };
+
+  const inputs: StageInputs = {
+    candidates: watched,
+    vocabulary,
+    openIssues: await issues,
+  };
+  const stages = runCodeStages(transcription.text, inputs, clock);
+  for (const result of Object.values(stages)) {
+    yield {
+      type: "stage",
+      stage: result.stage,
+      output: result.output,
+      ms: result.ms,
+      events: result.events,
+    };
+  }
+
+  const segments: DraftSegment[] = stages.splitting.output.map((text, id) => {
+    const match = stages.repoMatching.output[id];
+    const issue = stages.issueMatching.output[id]?.issue ?? null;
+    return {
+      id,
+      text,
+      repo: match?.repo ?? null,
+      close: match?.repo ? [] : (match?.top.map((t) => t.repo) ?? []),
+      issue: issue ? { number: issue.number, title: issue.title } : null,
+    };
+  });
+  const ramble: Ramble = {
+    audioId: transcription.audioId,
+    cleaned: stages.cleaning.output,
+    segments,
+    repos: repoInfos(watched),
+    drafts: [],
+    phase: "failed",
+    say: "",
+  };
+  yield* draftRamble(ramble, deps, watched);
+}
+
+async function* draftRamble(
+  ramble: Ramble,
+  deps: Deps,
+  watched: WatchedForRamble[],
+): AsyncGenerator<RambleEvent> {
+  const clock = deps.clock ?? (() => performance.now());
+  const started = clock();
+  const result = await deps.drafter.draft(ramble.segments, ramble.repos);
+  if (!result.ok) {
+    const failed = {
+      ...ramble,
+      phase: "failed" as const,
+      say: (result as DraftFailure).message,
+    };
+    await save(deps, failed);
+    yield { type: "say", say: failed.say, ramble: failed };
+    return;
+  }
+  yield {
+    type: "drafting",
+    ms: clock() - started,
+    drafts: result.drafts,
+    tokens: result.tokens,
+  };
+  const factories = new Set(
+    watched.filter((r) => r.factory).map((r) => r.fullName),
+  );
+  const next = advance({
+    ...ramble,
+    drafts: toDraftStates(result.drafts, factories),
+  });
+  await save(deps, next);
+  yield { type: "say", say: next.say, ramble: next };
+}
+
+export async function currentRamble(deps: Deps): Promise<Ramble | null> {
+  const raw = await deps.store.readPendingRamble();
+  return raw && typeof raw === "object" && "drafts" in raw
+    ? (raw as Ramble)
+    : null;
+}
+
+export type Answered = { say: string; ramble: Ramble | null };
+
+const words = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+
+/** Which option an answer to "{A} or {B}?" means: a number, or the words that fit one repo best. */
+export function pickOption(
+  answer: string,
+  options: string[],
+  infos: RepoInfo[],
+): string | null {
+  const number = /^\s*(?:number\s+)?(\d)\s*[.!]?\s*$/i.exec(answer)?.[1];
+  if (number) return options[Number(number) - 1] ?? null;
+  const said = new Set(words(answer));
+  const scored = options.map((repo) => {
+    const description =
+      infos.find((i) => i.fullName === repo)?.description ?? "";
+    const name = new Set(
+      words(`${shortName(repo)} ${shortName(repo).replace(/[-_.]/g, " ")}`),
+    );
+    const desc = new Set(words(description));
+    let score = 0;
+    for (const w of said)
+      score += (name.has(w) ? 2 : 0) + (desc.has(w) ? 1 : 0);
+    return { repo, score };
+  });
+  scored.sort((a, b) => b.score - a.score);
+  const [best, second] = scored;
+  return best && best.score > 0 && best.score > (second?.score ?? 0)
+    ? best.repo
+    : null;
+}
+
+/** Saves what the owner called the repo, so the next ramble matches it. */
+async function remember(deps: Deps, answer: string, repo: string) {
+  const phrase = answer
+    .trim()
+    .replace(/[.!?]+$/, "")
+    .toLowerCase();
+  const name = shortName(repo);
+  if (phrase === "" || /^\d$/.test(phrase) || phrase === name.toLowerCase())
+    return;
+  await deps.store.updateVocabulary((v) => ({
+    ...v,
+    nicknames: { ...v.nicknames, [phrase]: name },
+  }));
+}
+
+async function fileSome(
+  ramble: Ramble,
+  deps: Deps,
+  numbers?: number[],
+): Promise<Answered> {
+  const heard = readBack(filingDrafts(ramble));
+  const confirmed = confirmReadBack(heard, numbers);
+  if (!confirmed) return { say: "Nothing to file.", ramble };
+  const results = await fileDrafts(confirmed, { gh: deps.gh });
+  const drafts = ramble.drafts.map((d, i) => {
+    const r = results.find((x) => x.n === i + 1);
+    if (!r) return d;
+    return r.ok
+      ? {
+          ...d,
+          status: "filed" as const,
+          error: null,
+          url: r.url,
+          label: r.comment
+            ? `comment on #${r.number}`
+            : `${shortName(r.repo)} #${r.number}`,
+        }
+      : { ...d, error: r.reason };
+  });
+  const say = filedSay(results);
+  if (drafts.every((d) => d.status === "filed")) {
+    await deps.transcriber.discard(ramble.audioId);
+    await save(deps, null);
+    return { say, ramble: { ...ramble, drafts, say } };
+  }
+  const next = { ...ramble, drafts, phase: "readback" as const, say };
+  await save(deps, next);
+  return { say, ramble: next };
+}
+
+/** The owner's spoken answer to the open question or read-back. */
+export async function answerRamble(
+  text: string,
+  deps: Deps,
+): Promise<Answered> {
+  const ramble = await currentRamble(deps);
+  if (!ramble) return { say: "There is no ramble waiting.", ramble: null };
+
+  if (ramble.phase === "failed") {
+    const cmd = parseCommand(text, {
+      repos: [],
+      nicknames: {},
+      duringUpdate: true,
+    });
+    if (cmd.kind !== "try-again") return { say: ramble.say, ramble };
+    const watched = await deps.watched();
+    let last: RambleEvent | undefined;
+    for await (const event of draftRamble(ramble, deps, watched)) last = event;
+    return last?.type === "say"
+      ? { say: last.say, ramble: last.ramble }
+      : { say: ramble.say, ramble };
+  }
+
+  if (ramble.phase === "asking") {
+    const open = ramble.drafts.findIndex(
+      (d) => d.status === "pending" && d.draft.repo === null,
+    );
+    const draft = ramble.drafts[open];
+    const picked = draft && pickOption(text, draft.draft.unsure, ramble.repos);
+    if (!draft || !picked) {
+      const say = `I didn't get that. ${question(ramble) ?? ""}`.trim();
+      return { say, ramble };
+    }
+    await remember(deps, text, picked);
+    const drafts = ramble.drafts.map((d, i) =>
+      i === open
+        ? { ...d, draft: { ...d.draft, repo: picked, unsure: [] } }
+        : d,
+    );
+    const factory =
+      (await deps.watched()).find((r) => r.fullName === picked)?.factory ??
+      false;
+    drafts[open] = { ...drafts[open]!, factory };
+    const next = advance({ ...ramble, drafts });
+    await save(deps, next);
+    return { say: next.say, ramble: next };
+  }
+
+  const repos = ramble.repos.flatMap((r) => {
+    const ref = parseRepoRef(r.fullName);
+    return ref ? [ref] : [];
+  });
+  const cmd = parseCommand(text, { repos, nicknames: {}, duringUpdate: true });
+  switch (cmd.kind) {
+    case "yes":
+    case "file-all":
+      return fileSome(ramble, deps);
+    case "file":
+      return fileSome(ramble, deps, cmd.numbers);
+    case "no":
+    case "cancel":
+      return { say: "Okay. Nothing filed. Your drafts are kept.", ramble };
+    case "drop": {
+      const drafts = ramble.drafts.filter(
+        (_, i) => !cmd.numbers.includes(i + 1),
+      );
+      if (drafts.every((d) => d.status === "filed")) {
+        await deps.transcriber.discard(ramble.audioId);
+        await save(deps, null);
+        return { say: "Dropped.", ramble: null };
+      }
+      const next = advance({ ...ramble, drafts });
+      await save(deps, next);
+      return { say: `Dropped. ${next.say}`, ramble: next };
+    }
+    case "redo": {
+      const index = (cmd.number ?? 1) - 1;
+      const target = ramble.drafts[index];
+      if (!target || target.status !== "pending") {
+        return { say: "There is no such draft.", ramble };
+      }
+      const result = await deps.drafter.redo(
+        ramble.segments,
+        ramble.repos,
+        target.draft,
+        cmd.words,
+      );
+      const redone = result.ok ? result.drafts[0] : undefined;
+      if (!result.ok || !redone) {
+        return {
+          say: result.ok
+            ? "Drafting failed. Say 'redo' again."
+            : result.message,
+          ramble,
+        };
+      }
+      const drafts = ramble.drafts.slice();
+      drafts[index] = { ...target, draft: redone, error: null };
+      const next = advance({ ...ramble, drafts });
+      await save(deps, next);
+      return { say: next.say, ramble: next };
+    }
+    default:
+      return { say: `I didn't get that. ${ramble.say}`, ramble };
+  }
+}

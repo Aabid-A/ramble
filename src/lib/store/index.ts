@@ -93,6 +93,10 @@ export type Store = {
   updateVocabulary(change: (current: Vocabulary) => Vocabulary): Promise<void>;
   /** Read once, then kept in memory. `ANTHROPIC_API_KEY` wins over the key file; null when neither is set. */
   readAnthropicKey(): Promise<string | null>;
+  /** The ramble waiting to be filed, or null: drafts survive a reload until filed or dropped. */
+  readPendingRamble(): Promise<unknown>;
+  /** Saves the pending ramble; null clears it. */
+  writePendingRamble(ramble: unknown): Promise<void>;
   /** The history folder, created on first use. */
   historyDir(): Promise<string>;
 };
@@ -268,6 +272,15 @@ export function createStore(
       anthropicKey = fromEnv || fromFile || null;
       return anthropicKey;
     },
+    readPendingRamble: () => readJson("pending-ramble.json"),
+    writePendingRamble: (ramble) =>
+      inQueue("pending-ramble.json", async () => {
+        if (ramble === null) {
+          await rm(join(root, "pending-ramble.json"), { force: true });
+        } else {
+          await writeJson("pending-ramble.json", ramble);
+        }
+      }),
     async historyDir() {
       await ensureRoot();
       const dir = join(root, "history");
