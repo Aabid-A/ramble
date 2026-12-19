@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ramble directions: Option B, Depth stack</title>
+<!-- Disposable mockup for issue #29. Open with ?state=idle|listening|split|review|how, or ?state=motion&p=0..6. -->
+<link rel="stylesheet" href="../shared/common.css">
+</head>
+<body>
+<script src="../shared/engine.js"></script>
+<script>
+// Option B, Depth stack: each finished stage becomes a plane of particles; older stages recede
+// into depth, the current one stands at the front with its output on it.
+// Stage panel: a drawer above the bottom bar. Review panel: a centred reading area under a small visual.
+
+const PLANES = ["Transcribing", "Cleaning", "Splitting", "Matching repos", "Drafting"];
+const PLANE_AT = [1.6, 2.1, 2.6, 3.1, 4.1];
+const PLANE_OUT = ["42 words · 1.9s", "9 fillers, 2 repeats cut", "3 segments", "", "3 drafts"];
+
+// how many planes stand at time p (continuous), so older planes slide back as a new one forms
+function formed(p) {
+  return PLANE_AT.map((at) => sm((p - at + 0.45) / 0.45));
+}
+
+function planeRect(slot, L) {
+  const f = L.front, sc = 1 / (1 + 0.26 * slot);
+  return { cx: f.cx + slot * f.dx, cy: f.cy + slot * f.dy, w: f.w * sc, h: f.h * sc, sc };
+}
+
+function stackMorph(parts, ring, ph, L) {
+  const p = ph.p ?? 3.15;
+  const fm = formed(p);
+  const total = fm.reduce((a, b) => a + b, 0);
+  const rects = PLANES.map((_, k) => planeRect(Math.max(0, total - 1 - k), L));
+  const out = parts.map((q, idx) => {
+    const r = ring[idx], k = q.i % 5;
+    const m = fm[k] * ph.m;
+    if (m <= 0.001) {
+      // not yet a plane: wait as a small, dim ring behind the stack
+      const sx = L.vis.cx + (r.x - L.vis.cx) * (1 - 0.62 * ph.m), sy = L.vis.cy - 40 * ph.m + (r.y - L.vis.cy) * (1 - 0.62 * ph.m);
+      return { ...r, x: sx, y: sy, a: r.a * (1 - 0.92 * ph.m), k: -1 };
+    }
+    const R = rects[k];
+    let x, y, a;
+    if (q.j2 < 0.7) {
+      // outline of the plane
+      const per = q.u / TAU, w = R.w, h = R.h, d = per * 2 * (w + h);
+      const px = d < w ? d : d < w + h ? w : d < 2 * w + h ? 2 * w + h - d : 0;
+      const py = d < w ? 0 : d < w + h ? d - w : d < 2 * w + h ? h : 2 * (w + h) - d;
+      x = R.cx - w / 2 + px + (q.j4 - 0.5) * 2.5; y = R.cy - h / 2 + py + (q.j3 - 0.5) * 2.5;
+      a = 0.5;
+    } else {
+      x = R.cx + (q.j4 - 0.5) * R.w; y = R.cy + (q.j3 - 0.5) * R.h;
+      a = 0.08;
+    }
+    const front = Math.max(0, 1 - Math.max(0, total - 1 - k));
+    a *= 0.35 + 0.65 * front + 0.2 * R.sc;
+    return { x: lerp(r.x, x, m), y: lerp(r.y, y, m), a: lerp(r.a, a, m), hot: front > 0.5 ? q.j < 0.8 : q.j < 0.25, s: 1.2, k };
+  });
+  return { pts: out, rects, fm, total };
+}
+
+function drawerCells(active) {
+  return DATA.stages.map(([name, time, outp], k) => {
+    const cls = k < active ? "i80" : k === active ? "acc" : "i40";
+    return `<div class="${k ? "hl" : ""}" style="flex:1;padding:14px 18px;min-width:${MOBILE ? 132 : 0}px">
+      <div class="mono ${cls}">${k === active ? '<span class="dot"></span>' : ""}${name}</div>
+      <div class="mono i40" style="margin-top:6px">${k <= active ? time : "–"}</div>
+      <div style="font-size:14px;line-height:1.4;margin-top:6px;color:var(--ink-60)">${k === active ? '<span class="mono i80" style="text-decoration:underline;text-underline-offset:4px">How it works →</span>' : outp || "&nbsp;"}</div></div>`;
+  }).join("");
+}
+
+function layoutB(state, ph) {
+  const top = MOBILE ? 48 : 56, foot = MOBILE ? 88 : 56;
+  const drawer = state === "split";
+  const drawerH = drawer ? (MOBILE ? 96 : 104) : 0;
+  const review = state === "review";
+  let html = "";
+
+  // header: the mark and the count line; the stats line on the right (on phones the count line drops below)
+  html += MOBILE
+    ? `<header class="abs row hb" style="left:0;right:0;top:0;height:${top}px;padding:0 16px;justify-content:space-between"><span class="mono l">Ramble</span><span class="mono i60">${DATA.stats}</span></header>
+       <div class="abs mono i60" style="left:16px;right:16px;top:${top + 12}px">${DATA.count}</div>`
+    : `<header class="abs row hb" style="left:0;right:0;top:0;height:${top}px;padding:0 32px;gap:28px"><span class="mono l">Ramble</span><span class="mono i60">${DATA.count}</span><span style="flex:1"></span><span class="mono i60">${DATA.stats}</span></header>`;
+
+  // bottom bar: stage drawer handle and the repo strip
+  const handle = `<span class="mono i60">Stages ${drawer ? "▾" : "▴"}</span><span class="mono i40">${drawer ? "Ramble 00:23" : "Last ramble 6.2s · 3 drafts"}</span>`;
+  html += MOBILE
+    ? `<footer class="abs ht" style="left:0;right:0;bottom:0;height:${foot}px">
+        <div class="row hb" style="height:44px;padding:0 16px;gap:14px">${handle}</div>
+        <div class="row" style="height:43px;padding:0 16px;white-space:nowrap;overflow:hidden"><span class="mono">${repoStrip(3)}</span></div></footer>`
+    : `<footer class="abs row ht" style="left:0;right:0;bottom:0;height:${foot}px;padding:0 32px;gap:18px;white-space:nowrap">${handle}<span style="flex:1"></span><span class="mono i40">Watching 14</span><span class="mono">${repoStrip(6)}</span></footer>`;
+  if (drawer) {
+    html += `<div class="abs row ht" style="left:0;right:0;bottom:${foot}px;height:${drawerH}px;align-items:stretch;background:var(--bg);${MOBILE ? "overflow:hidden" : "padding:0 14px"}">${drawerCells(3)}</div>`;
+  }
+
+  // the voice visual, centred
+  const cx = W / 2;
+  let vis;
+  if (MOBILE) vis = review ? { cx, cy: 150, S: 56 } : state === "split" ? { cx, cy: 330, S: 90 } : { cx, cy: 300, S: 104 };
+  else vis = review ? { cx, cy: 150, S: 78 } : { cx, cy: state === "split" ? 320 : 330, S: 170 };
+
+  // the centred block under the visual
+  const below = MOBILE ? `left:16px;right:16px;bottom:${foot + drawerH + 24}px` : `left:0;right:0;bottom:${foot + drawerH + 40}px`;
+  if (state === "idle") {
+    html += `<div class="abs" style="${below};text-align:center"><div class="row" style="gap:12px;justify-content:center">
+      <button class="pill solid">Start a ramble${MOBILE ? "" : " <kbd>Space</kbd>"}</button><button class="pill">Play update${MOBILE ? "" : " <kbd>U</kbd>"}</button></div>
+      ${MOBILE ? "" : `<div class="mono i40" style="margin-top:16px">Space to talk · U to hear the update · Esc to stop</div>`}</div>`;
+  } else if (state === "listening") {
+    html += `<div class="abs" style="${below};text-align:center"><div class="mono acc" style="margin-bottom:14px"><span class="dot"></span>Heard · 00:14</div>
+      <h1 class="display" style="font-size:${MOBILE ? 48 : 88}px">Listening</h1>
+      <p style="margin:16px auto 22px;max-width:${MOBILE ? 343 : 640}px;font-size:${MOBILE ? 16 : 18}px;color:var(--ink-60);white-space:nowrap;overflow:hidden">…${DATA.transcript.slice(MOBILE ? -40 : -74)}</p>
+      <button class="pill solid">Stop and draft${MOBILE ? "" : " <kbd>Space</kbd>"}</button></div>`;
+  } else if (state === "split" || state === "motion") {
+    html += `<div class="abs" style="${below};text-align:center"><h1 class="display" style="font-size:${MOBILE ? 44 : 72}px">${state === "split" ? "Matching repos" : ph.label}</h1></div>`;
+  }
+
+  // front plane: where the stack stands (the visual's place, pushed down so older planes rise behind it)
+  const front = MOBILE
+    ? { cx: cx - 8, cy: 410, w: 320, h: 250, dx: 8, dy: -40 }
+    : { cx: cx - 70, cy: 392, w: 600, h: 236, dx: 64, dy: -58 };
+
+  if (review) {
+    const cards = DATA.drafts.map((d, k) => `<article class="${MOBILE ? "ht" : k ? "hl" : ""}" style="${MOBILE ? "padding:14px 0 18px" : "flex:1;padding:4px 28px 0"}">
+      <div class="mono i60">${d.n} · ${d.repo}</div><div class="mono i40" style="margin-top:2px">${d.kind}</div>
+      <h3 style="margin:12px 0 6px;font:500 ${MOBILE ? 18 : 20}px/1.3 var(--sans)">${d.title}</h3>
+      <p style="margin:0 0 14px;font-size:16px;line-height:1.5;color:var(--ink-60)">${d.body}</p>
+      <div class="row" style="gap:10px"><button class="pill sm">Redo</button><button class="pill sm">Drop</button></div></article>`).join("");
+    const head = `<div style="text-align:center"><div class="mono i60">Ready to file</div>
+      <h2 class="display" style="font-size:${MOBILE ? 44 : 64}px;margin:10px 0 10px">3 drafts</h2>
+      <p style="margin:0;color:var(--ink-60);font-size:16px">“${DATA.readback}”</p></div>`;
+    const file = `<div class="row" style="gap:16px;justify-content:center"><button class="pill solid">File drafts</button><span class="mono i40">${MOBILE ? "Reads back, waits for yes" : "Reads them back, waits for yes"}</span></div>`;
+    html += MOBILE
+      ? `<section class="abs" style="left:16px;right:16px;top:${226}px;bottom:${foot}px;overflow:hidden">${head}<div style="margin-top:18px">${cards}</div></section>
+         <div class="abs ht" style="left:0;right:0;bottom:${foot}px;padding:14px 16px;background:var(--bg)">${file}</div>`
+      : `<section class="abs" style="left:0;right:0;top:232px;bottom:${foot}px;padding:0 64px">${head}
+         <div class="row ht" style="align-items:stretch;margin:26px auto 0;max-width:1120px;padding-top:24px">${cards}</div>
+         <div style="position:absolute;left:0;right:0;bottom:24px">${file}</div></section>`;
+  }
+  return { html, vis, front };
+}
+
+function stackOverlay(S, ph, L) {
+  if (!S || ph.m < 0.5) return "";
+  const op = sm((ph.m - 0.5) / 0.3);
+  let html = "";
+  PLANES.forEach((name, k) => {
+    if (S.fm[k] < 0.7) return;
+    const R = S.rects[k], slot = Math.max(0, S.total - 1 - k), isFront = slot < 0.5;
+    const left = R.cx - R.w / 2, topY = R.cy - R.h / 2;
+    const o = op * sm((S.fm[k] - 0.7) / 0.3) * (isFront ? 1 : Math.max(0.35, 1 - slot * 0.18));
+    if (!isFront) {
+      html += `<div class="abs mono i60" style="left:${left + 10}px;top:${topY + 8}px;opacity:${o}">${name}${MOBILE ? "" : `<span class="i40"> · ${PLANE_OUT[k]}</span>`}</div>`;
+      return;
+    }
+    const pad = MOBILE ? 14 : 22;
+    const rows = name === "Matching repos" ? DATA.segments.map((s, i) => MOBILE
+      ? `<div class="ht" style="padding:7px 0"><div style="font-size:14px;line-height:1.4;color:var(--ink-80)"><span class="mono acc">${i + 1}</span>&nbsp; ${s.text}</div>
+         <div class="row" style="gap:10px;margin-top:4px"><span class="mono">${s.scores[0][0]}</span>${bar(s.scores[0][1], 80, true)}<span class="mono i80">${s.scores[0][1].toFixed(2)}</span></div></div>`
+      : `<div class="row ht" style="gap:24px;padding:9px 0;align-items:flex-start"><span class="mono acc" style="width:12px">${i + 1}</span>
+         <span style="flex:1;font-size:14px;line-height:1.45;color:var(--ink-80)">${s.text}</span>${scoreGrid(s.scores.slice(0, 2), 64)}</div>`).join("")
+      : name === "Drafting" ? DATA.drafts.map((d) => `<div class="row ht" style="gap:24px;padding:9px 0"><span class="mono acc" style="width:12px">${d.n}</span>
+         <span style="flex:1;font-size:14px;color:var(--ink-80)">${d.title}</span><span class="mono i60">${d.repo} · ${d.kind}</span></div>`).join("") : "";
+    html += `<div class="abs" style="left:${left + pad}px;top:${topY + (MOBILE ? 10 : 14)}px;width:${R.w - pad * 2}px;opacity:${o}">
+      <div class="row" style="justify-content:space-between;margin-bottom:6px"><span class="mono acc">${name}</span><span class="mono i40">${MOBILE ? "" : "Stage " + (k + 1) + " of 5"}</span></div>${rows}</div>`;
+  });
+  return html;
+}
+
+function main() {
+  document.title = `B · ${STATE}`;
+  if (STATE === "how") return howB();
+  const ph = phase(STATE, P);
+  const L = layoutB(STATE, ph);
+  const ctx = setupCanvas(); grain();
+  const parts = makeParticles(MOBILE ? 8000 : 15000, 5);
+  const t = STATE === "motion" ? 1.4 + P * 0.9 : 2.2;
+  const view = viewOf(L.vis);
+  const ring = ringScreen(parts, view, ph, t);
+  let pts = ring, S = null;
+  if (ph.m > 0) { S = stackMorph(parts, ring, ph, L); pts = S.pts; }
+  if (!S) drawParticles(ctx, pts);
+  else {
+    drawParticles(ctx, pts.filter((q) => q.k === undefined || q.k < 0));
+    const order = PLANES.map((_, k) => k).filter((k) => S.fm[k] * ph.m > 0.02);
+    const dpr = devicePixelRatio || 1;
+    for (const k of order) {
+      const R = S.rects[k], f = S.fm[k] * ph.m;
+      ctx.fillStyle = `rgba(10,10,11,${0.86 * f})`;
+      ctx.fillRect((R.cx - R.w / 2) * dpr, (R.cy - R.h / 2) * dpr, R.w * dpr, R.h * dpr);
+      drawParticles(ctx, pts.filter((q) => q.k === k));
+    }
+  }
+  document.getElementById("ui").innerHTML = L.html + stackOverlay(S, ph, L);
+}
+
+// How it works, option B: stages as tabs; the diagram is the worked example itself,
+// each word drawn to the repos it scores for, with the sums at the end
+function flowB(w) {
+  const rowH = MOBILE ? 52 : 54, top = 34, n = HOW.rows.length, h = top + n * rowH + 20;
+  const xw = 0, xc = MOBILE ? 0 : 170, xr = MOBILE ? w - 112 : w - 200;
+  const bucketY = [top + 0.5 * rowH, top + 2.5 * rowH, top + 4 * rowH];
+  let s = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">`;
+  s += `<text x="${xw}" y="14" style="fill:var(--ink-40)">Word</text>${MOBILE ? "" : `<text x="${xc}" y="14" style="fill:var(--ink-40)">Code</text>`}<text x="${xr + 14}" y="14" style="fill:var(--ink-40)">Repo · sum</text>`;
+  HOW.rows.forEach(([word, code, , v], i) => {
+    const y = top + i * rowH + rowH / 2;
+    s += `<text x="${xw}" y="${y + 5}" style="font-family:var(--sans);font-size:16px;letter-spacing:0;text-transform:none;fill:var(--ink)">${word}</text>`;
+    s += MOBILE ? `<text x="0" y="${y + 22}" style="fill:var(--ink-40)">${code}</text>` : `<text x="${xc}" y="${y + 4}" style="fill:var(--ink-80)">${code}</text>`;
+    const x0 = MOBILE ? 104 : xc + 84;
+    v.forEach((val, r) => {
+      if (!val) return;
+      const y1 = bucketY[r], mid = (x0 + xr) / 2;
+      const sw = Math.max(1, val * 9), op = r === 0 ? 0.75 : 0.32;
+      s += `<path d="M${x0} ${y} C${mid} ${y} ${mid} ${y1} ${xr} ${y1}" fill="none" stroke="rgb(244 241 234 / ${op})" stroke-width="${sw}"/>`;
+      if (!MOBILE) s += `<text x="${mid}" y="${(y + y1) / 2 + 4}" text-anchor="middle" style="fill:var(--ink-80);stroke:var(--bg);stroke-width:5px;paint-order:stroke">${val.toFixed(2)}</text>`;
+    });
+  });
+  HOW.repos.forEach((repo, r) => {
+    const y = bucketY[r];
+    s += `<line x1="${xr}" y1="${y - 16}" x2="${xr}" y2="${y + 16}" stroke="rgb(244 241 234 / 0.5)"/>`;
+    s += `<text x="${xr + 14}" y="${y - 3}" style="fill:${r ? "var(--ink-60)" : "var(--ink)"}">${repo}</text>`;
+    s += `<text x="${xr + 14}" y="${y + 15}" style="fill:${r ? "var(--ink-40)" : "var(--ink-80)"}">${HOW.sums[r].toFixed(2)}</text>`;
+    const bw = MOBILE ? 50 : 90;
+    s += `<rect x="${xr + (MOBILE ? 58 : 70)}" y="${y + 9}" width="${bw}" height="1" fill="rgb(244 241 234 / 0.15)"/><rect x="${xr + (MOBILE ? 58 : 70)}" y="${y + 8.5}" width="${bw * HOW.sums[r]}" height="2" fill="${r ? "rgb(244 241 234 / 0.5)" : "var(--ink)"}"/>`;
+  });
+  return s + "</svg>";
+}
+
+function howB() {
+  document.body.classList.add("scroll");
+  document.getElementById("c").remove();
+  const pad = MOBILE ? 16 : 48;
+  const header = `<header class="row hb" style="height:${MOBILE ? 48 : 56}px;padding:0 ${MOBILE ? 16 : 32}px;gap:24px"><span class="mono l">← Back to Ramble</span><span style="flex:1"></span><span class="mono i40">${MOBILE ? "Esc" : "How it works · Esc to go back"}</span></header>`;
+  const tabs = `<nav class="row hb" style="gap:${MOBILE ? 20 : 34}px;white-space:nowrap;overflow:hidden;height:48px;padding:0 ${pad}px">${HOW.stages.map((n, k) => `<span class="mono ${k === 3 ? "i100" : "i40"}" ${k === 3 ? 'style="text-decoration:underline;text-underline-offset:8px"' : ""}>${k + 1} ${n}</span>`).slice(MOBILE ? 2 : 0).join("")}</nav>`;
+  const text = `<div class="mono i60">Stage 4 of 7</div>
+    <h1 class="display" style="font-size:${MOBILE ? 48 : 88}px;margin:12px 0 22px">Repo<br>matching</h1>
+    <p class="read i80" style="font-size:${MOBILE ? 16 : 17}px">${HOW.explain}</p>
+    <div class="ht hb" style="margin-top:26px;padding:12px 0"><span class="mono i60">Rule</span><div class="mono i100" style="margin-top:4px">Top ≥ 0.60 and ≥ 0.20 ahead → pick it</div><div class="mono i40" style="margin-top:2px">Else → the drafting call decides</div></div>`;
+  const dw = MOBILE ? W - 32 : 640;
+  const work = `<div class="row" style="justify-content:space-between;margin-bottom:6px"><span class="mono">Your last ramble</span><span class="mono i40">Today 09:12</span></div>
+    <div class="row" style="gap:18px;margin:10px 0 14px"><span class="mono i100" style="text-decoration:underline;text-underline-offset:6px">Segment 1</span><span class="mono i40">2</span><span class="mono i40">3</span></div>
+    <p style="margin:0 0 22px;font-size:16px;color:var(--ink-80)">“${DATA.segments[0].text}”</p>
+    ${flowB(dw)}
+    <div class="mono i80 ht" style="padding-top:14px;margin-top:10px">${HOW.verdict}</div>
+    <div class="mono i40" style="margin-top:8px">Top 3 of 14 repos · <span style="text-decoration:underline;text-underline-offset:4px">Show all</span></div>`;
+  const body = MOBILE
+    ? `<main style="padding:28px 16px 48px">${text}<div style="margin-top:36px">${work}</div></main>`
+    : `<main class="row" style="align-items:flex-start;gap:72px;padding:56px ${pad}px 72px"><div style="flex:0 0 430px">${text}</div><div style="flex:1">${work}</div></main>`;
+  document.getElementById("ui").innerHTML = header + tabs + body;
+  grain();
+}
+
+document.fonts.ready.then(() => { main(); document.body.dataset.ready = "1"; });
+</script>
+</body>
+</html>
