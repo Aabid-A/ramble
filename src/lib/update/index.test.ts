@@ -99,18 +99,20 @@ describe("gatherUpdate", () => {
     expect(update.until).toBe(now.toISOString());
     expect(update.unchecked).toEqual(["airmouse", "broken"]);
     expect(update.countLine).toBe(
-      "Since 07:40 yesterday: 9 need you, 4 in flight, 2 done.",
+      "Since 07:40 yesterday: 10 need you, 4 in flight, 2 done.",
     );
     expect(update.items.map((item) => item.sentence)).toEqual([
       "1. radar: CI is failing on main.",
       "2. radar: a Herdr agent is blocked on 'dispatch radar / 1'.",
       "3. radar: plan PR 140 has 2 decisions for you.",
-      "4. radar: PR 141, 'Speed up the sweep', is waiting for your review.",
-      "5. radar: PR 145, 'Bump the parser', is waiting for your review.",
-      "6. radar: issue 132, 'Judge promising papers as startup ideas', needs you.",
-      "7. portfolio-website: plan PR 25 has 2 decisions for you.",
-      "8. portfolio-website: PR 21, 'Land at dawn: Built's prints and the contact plate', is waiting for your review.",
-      "9. airmouse: a Herdr agent is blocked on 'dispatch airmouse / #51 update'.",
+      // A draft plan PR still has the owner's decisions.
+      "4. radar: plan PR 146 has 1 decision for you.",
+      "5. radar: PR 141, 'Speed up the sweep', is waiting for your review.",
+      "6. radar: PR 145, 'Bump the parser', is waiting for your review.",
+      "7. radar: issue 132, 'Judge promising papers as startup ideas', needs you.",
+      "8. portfolio-website: plan PR 25 has 2 decisions for you.",
+      "9. portfolio-website: PR 21, 'Land at dawn: Built's prints and the contact plate', is waiting for your review.",
+      "10. airmouse: a Herdr agent is blocked on 'dispatch airmouse / #51 update'.",
       "radar: an agent is working on issue 137, 'Add the Haiku judge'.",
       "radar: an agent is working on PR 143, 'Redraw the sweep arm'.",
       "ramble: an agent is working on issue 23, 'Clean, split and match a ramble in code'.",
@@ -121,10 +123,10 @@ describe("gatherUpdate", () => {
     // Read in full this would pass a minute: In flight and Done become counts.
     expect(update.short).toBe(true);
     expect(update.sentences).toEqual([
-      "Since 07:40 yesterday: 9 need you, 4 in flight, 2 done.",
+      "Since 07:40 yesterday: 10 need you, 4 in flight, 2 done.",
       "Couldn't check airmouse.",
       "Couldn't check broken.",
-      ...update.items.slice(0, 9).map((item) => item.sentence),
+      ...update.items.slice(0, 10).map((item) => item.sentence),
       "4 in flight and 2 done; the full list is on screen.",
       "That's everything since 07:40 yesterday.",
     ]);
@@ -133,6 +135,7 @@ describe("gatherUpdate", () => {
     ).toEqual([
       ["needs-you", "ci-failing", "Aabid-A/radar"],
       ["needs-you", "herdr-blocked", "Aabid-A/radar"],
+      ["needs-you", "decisions", "Aabid-A/radar"],
       ["needs-you", "decisions", "Aabid-A/radar"],
       ["needs-you", "review", "Aabid-A/radar"],
       ["needs-you", "review", "Aabid-A/radar"],
@@ -147,11 +150,11 @@ describe("gatherUpdate", () => {
       ["done", "merged", "Aabid-A/radar"],
       ["done", "closed", "Aabid-A/radar"],
     ]);
-    expect(update.items[3]).toMatchObject({
+    expect(update.items[4]).toMatchObject({
       number: 141,
       url: "https://github.com/Aabid-A/radar/pull/141",
       sentence:
-        "4. radar: PR 141, 'Speed up the sweep', is waiting for your review.",
+        "5. radar: PR 141, 'Speed up the sweep', is waiting for your review.",
     });
   });
 

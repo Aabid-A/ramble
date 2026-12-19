@@ -1,7 +1,7 @@
 // The update: Needs you, In flight and Done across the watched repos and Herdr, worded by template.
 import { HerdrError, listAgents, repoOfCwd, type Hc } from "@/lib/herdr";
-import { repoCatalog } from "@/lib/repos";
-import { GhError, runGh, type Gh } from "@/lib/repos/gh";
+import { isRepoFailure, repoCatalog, type WatchedRepo } from "@/lib/repos";
+import { runGh, type Gh } from "@/lib/repos/gh";
 import { store as defaultStore, type Settings, type Store } from "@/lib/store";
 
 import {
@@ -15,18 +15,13 @@ import {
 import { fetchRepoActivity } from "./query";
 import { buildScript } from "./sentences";
 
-export type { UpdateItem, UpdatePart } from "./items";
-
 /** The first update, with no last-heard time, covers this much. */
 const FIRST_UPDATE_MS = 24 * 60 * 60 * 1000;
 
-type WatchedRepo = {
-  fullName: string;
-  name: string;
-  owner: string | null;
-  focused: boolean;
-  checkError: string | null;
-};
+type Watched = Pick<
+  WatchedRepo,
+  "fullName" | "name" | "owner" | "focused" | "checkError"
+>;
 
 type Update = {
   /** ISO start: the last update heard, or 24 hours back for the first. */
@@ -46,18 +41,10 @@ type Update = {
 type Deps = {
   gh?: Gh;
   hc?: Hc;
-  watched?: (settings: Settings) => Promise<WatchedRepo[]>;
+  watched?: (settings: Settings) => Promise<Watched[]>;
   store?: Pick<Store, "readSettings">;
   now?: () => Date;
 };
-
-/** One repo's failure shows as that repo; a missing or signed-out `gh` stops the update. */
-function isRepoFailure(error: unknown): boolean {
-  return (
-    error instanceof GhError &&
-    (error.kind === "failed" || error.kind === "not-found")
-  );
-}
 
 export async function gatherUpdate(deps: Deps = {}): Promise<Update> {
   const gh = deps.gh ?? runGh;

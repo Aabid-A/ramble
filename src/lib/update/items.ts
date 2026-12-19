@@ -93,14 +93,20 @@ const branchIssue = (branch: string): number | null => {
   return match ? Number(match[1]) : null;
 };
 
+const isAgentPr = (pr: OpenPullRequest) => pr.branch.startsWith("agent/");
+
 /**
- * Waits for the owner unless it is a draft, has changes requested, or closes
- * an issue an agent is still on; a review asked of the owner always counts.
+ * A review asked of the owner, or an agent PR that is ready: not a draft, no
+ * changes requested, and not closing an issue an agent is still on. Factory
+ * PRs are opened under the owner's own login, so GitHub shows no review
+ * request for them. Other PRs (dependency bumps, outside work) wait for the
+ * owner only when they ask for the owner's review.
  */
 function waitsForOwner(pr: OpenPullRequest, owner: string): boolean {
   if (pr.reviewers.some((login) => login.toLowerCase() === owner.toLowerCase()))
     return true;
   return (
+    isAgentPr(pr) &&
     !pr.draft &&
     !pr.changesRequested &&
     !pr.closingIssues.some((issue) => issue.labels.includes("in-progress"))
@@ -142,13 +148,14 @@ export function repoItems(
 
   for (const pr of activity.openPullRequests) {
     const linked = { ...repo, number: pr.number, title: pr.title, url: pr.url };
+    // Open decisions are the owner's even on a draft or a plan being revised.
+    const decisions = isPlan(pr) ? openDecisions(pr.body) : 0;
+    if (decisions > 0) {
+      items.push({ ...linked, kind: "decisions", decisions });
+      continue;
+    }
     if (waitsForOwner(pr, activity.viewer)) {
-      const decisions = isPlan(pr) ? openDecisions(pr.body) : 0;
-      items.push(
-        decisions > 0
-          ? { ...linked, kind: "decisions", decisions }
-          : { ...linked, kind: "review" },
-      );
+      items.push({ ...linked, kind: "review" });
       continue;
     }
     const issues = [
@@ -157,7 +164,7 @@ export function repoItems(
     ];
     // An agent PR for an issue already in flight is the same work: say it once.
     const covered = issues.some((n) => n !== null && inProgress.has(n));
-    if (pr.branch.startsWith("agent/") && !covered) {
+    if (isAgentPr(pr) && !covered) {
       items.push({ ...linked, kind: "agent-pr" });
     }
   }

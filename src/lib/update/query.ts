@@ -117,7 +117,7 @@ function parseDefaultBranch(ref: unknown): RepoActivity["defaultBranch"] {
 }
 
 /** Parses the answer to the update query for one repo. */
-export function parseRepoActivity(output: string): RepoActivity {
+function parseRepoActivity(output: string): RepoActivity {
   let raw: unknown;
   try {
     raw = JSON.parse(output);

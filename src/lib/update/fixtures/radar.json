@@ -1,10 +1,16 @@
 {
   "data": {
-    "viewer": { "login": "Aabid-A" },
+    "viewer": {
+      "login": "Aabid-A"
+    },
     "repository": {
       "defaultBranchRef": {
         "name": "main",
-        "target": { "statusCheckRollup": { "state": "FAILURE" } }
+        "target": {
+          "statusCheckRollup": {
+            "state": "FAILURE"
+          }
+        }
       },
       "openPullRequests": {
         "nodes": [
@@ -16,8 +22,12 @@
             "headRefName": "agent/139-plan",
             "body": "## Why\nScore them.\n\n## Decisions for you\n### 1. Which score?\n- [ ] Citations (recommended): cheap\n- [ ] Novelty: slower\n\n### 2. Where to show it?\n- [x] The list (recommended)\n- [ ] A chart\n\n### 3. How often?\n- [ ] Daily (recommended)\n- [ ] Weekly\n\n## Assumptions\n- [ ] not a decision\n",
             "reviewDecision": null,
-            "reviewRequests": { "nodes": [] },
-            "closingIssuesReferences": { "nodes": [] }
+            "reviewRequests": {
+              "nodes": []
+            },
+            "closingIssuesReferences": {
+              "nodes": []
+            }
           },
           {
             "number": 141,
@@ -27,12 +37,20 @@
             "headRefName": "agent/135-speed-up-the-sweep",
             "body": "## Sketch\n...",
             "reviewDecision": null,
-            "reviewRequests": { "nodes": [] },
+            "reviewRequests": {
+              "nodes": []
+            },
             "closingIssuesReferences": {
               "nodes": [
                 {
                   "number": 135,
-                  "labels": { "nodes": [{ "name": "needs-review" }] }
+                  "labels": {
+                    "nodes": [
+                      {
+                        "name": "needs-review"
+                      }
+                    ]
+                  }
                 }
               ]
             }
@@ -45,12 +63,20 @@
             "headRefName": "agent/137-haiku-judge",
             "body": "",
             "reviewDecision": null,
-            "reviewRequests": { "nodes": [] },
+            "reviewRequests": {
+              "nodes": []
+            },
             "closingIssuesReferences": {
               "nodes": [
                 {
                   "number": 137,
-                  "labels": { "nodes": [{ "name": "in-progress" }] }
+                  "labels": {
+                    "nodes": [
+                      {
+                        "name": "in-progress"
+                      }
+                    ]
+                  }
                 }
               ]
             }
@@ -63,8 +89,12 @@
             "headRefName": "agent/arm",
             "body": "",
             "reviewDecision": "CHANGES_REQUESTED",
-            "reviewRequests": { "nodes": [] },
-            "closingIssuesReferences": { "nodes": [] }
+            "reviewRequests": {
+              "nodes": []
+            },
+            "closingIssuesReferences": {
+              "nodes": []
+            }
           },
           {
             "number": 144,
@@ -74,8 +104,12 @@
             "headRefName": "dark-map",
             "body": "",
             "reviewDecision": null,
-            "reviewRequests": { "nodes": [] },
-            "closingIssuesReferences": { "nodes": [] }
+            "reviewRequests": {
+              "nodes": []
+            },
+            "closingIssuesReferences": {
+              "nodes": []
+            }
           },
           {
             "number": 145,
@@ -86,9 +120,47 @@
             "body": "",
             "reviewDecision": null,
             "reviewRequests": {
-              "nodes": [{ "requestedReviewer": { "login": "aabid-a" } }]
+              "nodes": [
+                {
+                  "requestedReviewer": {
+                    "login": "aabid-a"
+                  }
+                }
+              ]
             },
-            "closingIssuesReferences": { "nodes": [] }
+            "closingIssuesReferences": {
+              "nodes": []
+            }
+          },
+          {
+            "number": 146,
+            "title": "Plan: a weekly digest",
+            "url": "https://github.com/Aabid-A/radar/pull/146",
+            "isDraft": true,
+            "headRefName": "agent/146-plan",
+            "body": "## Decisions for you\n### 1. Which day?\n- [ ] Monday (recommended)\n- [ ] Friday\n",
+            "reviewDecision": null,
+            "reviewRequests": {
+              "nodes": []
+            },
+            "closingIssuesReferences": {
+              "nodes": []
+            }
+          },
+          {
+            "number": 147,
+            "title": "Bump lodash from 4.17.20 to 4.17.21",
+            "url": "https://github.com/Aabid-A/radar/pull/147",
+            "isDraft": false,
+            "headRefName": "dependabot/npm_and_yarn/lodash-4.17.21",
+            "body": "",
+            "reviewDecision": null,
+            "reviewRequests": {
+              "nodes": []
+            },
+            "closingIssuesReferences": {
+              "nodes": []
+            }
           }
         ]
       },
@@ -98,14 +170,27 @@
             "number": 132,
             "title": "Judge promising papers as startup ideas",
             "url": "https://github.com/Aabid-A/radar/issues/132",
-            "labels": { "nodes": [{ "name": "needs-human" }] }
+            "labels": {
+              "nodes": [
+                {
+                  "name": "needs-human"
+                }
+              ]
+            }
           },
           {
             "number": 137,
             "title": "Add the Haiku judge",
             "url": "https://github.com/Aabid-A/radar/issues/137",
             "labels": {
-              "nodes": [{ "name": "in-progress" }, { "name": "agent" }]
+              "nodes": [
+                {
+                  "name": "in-progress"
+                },
+                {
+                  "name": "agent"
+                }
+              ]
             }
           }
         ]
@@ -117,14 +202,22 @@
             "title": "Keep the sweep under a second",
             "url": "https://github.com/Aabid-A/radar/pull/138",
             "mergedAt": "2026-12-19T05:00:00Z",
-            "closingIssuesReferences": { "nodes": [{ "number": 134 }] }
+            "closingIssuesReferences": {
+              "nodes": [
+                {
+                  "number": 134
+                }
+              ]
+            }
           },
           {
             "number": 130,
             "title": "Old work",
             "url": "https://github.com/Aabid-A/radar/pull/130",
             "mergedAt": "2026-12-16T12:00:00Z",
-            "closingIssuesReferences": { "nodes": [] }
+            "closingIssuesReferences": {
+              "nodes": []
+            }
           }
         ]
       },

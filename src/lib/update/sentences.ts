@@ -1,5 +1,5 @@
 // The update's spoken words: fixed templates from the spec's Copy, no model.
-import { partOf, type UpdateItem } from "./items";
+import { partOf, type UpdateItem, type UpdatePart } from "./items";
 
 /**
  * `say` reads about 175 words a minute; 160 leaves room for the pauses between
@@ -10,7 +10,7 @@ const WORDS_IN_A_MINUTE = 160;
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
 /** The item's sentence, without the number Needs you items are read with. */
-export function itemSentence(item: UpdateItem): string {
+function itemSentence(item: UpdateItem): string {
   switch (item.kind) {
     case "review":
       return `${item.repo}: PR ${item.number}, '${item.title}', is waiting for your review.`;
@@ -97,7 +97,7 @@ export function buildScript(
   now: Date,
 ): Script {
   const time = spokenTime(since, now);
-  const count = (part: string) =>
+  const count = (part: UpdatePart) =>
     items.filter((item) => partOf(item) === part).length;
   const [needsYou, inFlight, done] = [
     count("needs-you"),

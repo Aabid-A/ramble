@@ -29,7 +29,7 @@ export type Hc = (args: string[]) => Promise<string | null>;
 
 const HC_TIMEOUT_MS = 5000;
 
-export const runHc: Hc = (args) =>
+const runHc: Hc = (args) =>
   new Promise((resolve, reject) => {
     execFile(
       "hc",
