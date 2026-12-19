@@ -43,6 +43,8 @@ const DATA = {
     { n: 3, repo: "radar", kind: "Comment on #12", title: "Slow the sweep down", body: "The sweep is too fast to follow. Wanted: a slower sweep, about half the current speed." },
   ],
   readback: "3 drafts: 2 for airmouse, 1 for radar. File them?",
+  // the update playing: the first Needs you item, in the spec's template
+  spoken: "1. airmouse: PR 28, ‘Add pinch to click’, is waiting for your review.",
   // the GLOSSARY's stages, in order; the mid-split stills stand at repo matching
   stages: [
     ["Transcription", "1.9s", "42 words"],
@@ -55,20 +57,25 @@ const DATA = {
   ],
 };
 
-// timeline for the motion frames: p in [0, 6]
-//  0-1 listening, 1-1.6 transcribing, 1.6-2.6 splitting, 2.6-3.6 matching, 3.6-4.6 drafting, 4.6-6 settling back
+// timeline for the motion frames: p in [0, 7]
+//  0-1 listening, 1-1.6 transcribing, 1.6-2.6 splitting, 2.6-3.6 matching, 3.6-4.6 drafting, 4.6-6 settling back,
+//  6-7 speaking the read-back
+// Orange means "you're being heard": it fades out over 0.4s when listening stops, down to the idle ember (EMBER).
+const EMBER = 0.28;
 function phase(state, p) {
-  if (state === "idle" || state === "how") return { amp: 0.02, heat: 0.28, m: 0, c: 0, label: "" };
-  if (state === "listening") return { amp: 0.85, heat: 1, m: 0, c: 0, label: "Listening" };
+  if (state === "idle" || state === "how") return { amp: 0.02, heat: EMBER, m: 0, c: 0, speak: 0, label: "" };
+  if (state === "listening") return { amp: 0.85, heat: 1, m: 0, c: 0, speak: 0, label: "Listening" };
+  if (state === "speaking") return { amp: 0, heat: EMBER, m: 0, c: 0, speak: 0.75, label: "Needs you" };
   if (state === "split") p = 3.15;
-  if (state === "review") return { amp: 0.06, heat: 0.45, m: 0, c: 0, label: "Ready to file" };
+  if (state === "review") return { amp: 0.04, heat: EMBER, m: 0, c: 0, speak: 0, label: "Ready to file" };
   const amp = p < 1 ? 0.85 : 0.85 * (1 - sm((p - 1) / 0.35));
-  const heat = p < 1 ? 1 : p < 4.6 ? lerp(1, 0.8, sm((p - 1) / 0.6)) : lerp(0.8, 0.45, sm((p - 4.6) / 1.2));
+  const heat = p < 1 ? 1 : lerp(1, EMBER, sm((p - 1) / 0.4));
+  const speak = 0.75 * sm((p - 6) / 0.3);
   const m = sm((p - 1.5) / 1.1) * (1 - sm((p - 4.7) / 1.1));
   const c = sm((p - 3.6) / 0.9) * (1 - sm((p - 4.7) / 0.9));
   const label = p < 1 ? "Listening" : p < 1.6 ? "Transcribing" : p < 2.6 ? "Splitting"
     : p < 3.6 ? "Matching repos" : p < 4.6 ? "Drafting" : "Ready to file";
-  return { amp, heat, m, c, label, p };
+  return { amp, heat, m, c, speak, label, p };
 }
 
 function makeParticles(n, seed) {
@@ -78,7 +85,9 @@ function makeParticles(n, seed) {
 }
 
 // a point on the twisted ring, pushed outward by the voice
-function ringPoint(q, t, amp) {
+// speaking: ordered waves travel round the ring in ink, where listening stirs it into orange noise
+const speakWave = (q, t) => Math.sin(6 * q.u - 5 * t) * (0.6 + 0.4 * Math.sin(2 * q.u + t));
+function ringPoint(q, t, amp, speak = 0) {
   const tw = 1.5 * q.u + 0.2 * t;
   const a = 0.3 * (1 + 0.2 * Math.sin(3 * q.u + 0.5 * t)), b = 0.11;
   let lx = a * Math.cos(q.v), lz = b * Math.sin(q.v);
@@ -87,8 +96,9 @@ function ringPoint(q, t, amp) {
   const n = Math.sin(4 * q.u + 3.1 * t + q.j * 6) * Math.sin(3 * q.v - 2.3 * t) + (q.j2 - 0.5) * 0.7;
   const spark = q.j3 > 0.965 ? 1.4 * q.j4 : 0;
   const push = amp * (0.75 * n + spark);
-  x1 *= 1 + push; z1 *= 1 + push;
-  const R = 1 + x1 + amp * 0.05 * Math.sin(9 * q.u + 4 * t);
+  const wave = speak * speakWave(q, t);
+  x1 *= 1 + push + 0.55 * wave; z1 *= 1 + push + 0.55 * wave;
+  const R = 1 + x1 + amp * 0.05 * Math.sin(9 * q.u + 4 * t) + 0.07 * wave;
   return [R * Math.cos(q.u), R * Math.sin(q.u), z1];
 }
 
@@ -147,11 +157,12 @@ function grain() {
 
 // ring particles as screen points; returns per-particle screen coords so options can morph them
 function ringScreen(parts, view, ph, t) {
-  const dens = Math.max(0.45, Math.min(1, (view.S / 160) ** 1.3));
+  const dens = Math.max(0.28, Math.min(1, (view.S / 160) ** 1.6));
   return parts.map((q) => {
-    const s = project(ringPoint(q, t, ph.amp), view);
+    const s = project(ringPoint(q, t, ph.amp, ph.speak), view);
     const depth = cl(0.55 - s[2] * 0.6);
-    return { x: s[0], y: s[1], a: dens * (0.18 + 0.5 * depth) * (0.75 + 0.5 * ph.amp), hot: q.j < ph.heat * 0.85 + 0.08, s: 1.2 + 0.5 * s[3] };
+    const band = 1 + 0.9 * (ph.speak || 0) * Math.max(0, speakWave(q, t));
+    return { x: s[0], y: s[1], a: dens * band * (0.18 + 0.5 * depth) * (0.75 + 0.5 * ph.amp), hot: q.j < ph.heat * 0.85 + 0.08, s: 1.2 + 0.5 * s[3] };
   });
 }
 
