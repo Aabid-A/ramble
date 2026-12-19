@@ -1,0 +1,35 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+body {
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-md);
+  line-height: var(--leading-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+.home {
+  display: grid;
+  gap: var(--space-4);
+  align-content: center;
+  min-height: 100dvh;
+  padding: var(--space-16) var(--gutter);
+}
+
+.home h1 {
+  font-family: var(--font-display);
+  font-size: var(--text-2xl);
+  line-height: var(--leading-tight);
+}
+
+.home p {
+  max-width: var(--measure);
+  color: var(--ink-muted);
+}

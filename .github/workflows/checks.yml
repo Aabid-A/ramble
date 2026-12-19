@@ -62,6 +62,9 @@ jobs:
       - name: Run project checks
         env:
           CHECK_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          # The UI checks need Playwright browsers and Linux visual baselines in CI;
+          # wiring them in is a follow-up task. Locally, scripts/check.sh runs them.
+          UI_CHECK: skip
         run: |
           if [[ "$CHECK_BASE" =~ ^0+$ ]]; then unset CHECK_BASE; fi
           bash scripts/check.sh
