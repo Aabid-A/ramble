@@ -15,6 +15,8 @@ export type DraftState = {
 /** A ramble kept until its drafts are filed or dropped; saved so a reload keeps it. */
 export type Ramble = {
   audioId: string;
+  /** The id of this ramble in the history; absent when history is off. */
+  historyId?: string;
   cleaned: string;
   segments: DraftSegment[];
   repos: RepoInfo[];
