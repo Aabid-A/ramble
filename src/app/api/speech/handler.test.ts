@@ -43,6 +43,20 @@ describe("handleSpeech", () => {
     expect(response.status).toBe(400);
   });
 
+  it("answers an invalid sentence from speech with a 400 and its code", async () => {
+    const rejecting: Speech = {
+      async speak() {
+        throw new SpeechError(
+          "invalid-sentence",
+          "A sentence must have 1 to 2000 characters.",
+        );
+      },
+    };
+    const response = await handleSpeech(post({ sentence: "Hello" }), rejecting);
+    expect(response.status).toBe(400);
+    expect(await response.json()).toMatchObject({ error: "invalid-sentence" });
+  });
+
   it("answers a failed say with a typed 500, not a crash", async () => {
     const failing: Speech = {
       async speak() {

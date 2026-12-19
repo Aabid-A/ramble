@@ -7,8 +7,12 @@ export type SpeechErrorCode =
 export class SpeechError extends Error {
   readonly code: SpeechErrorCode;
 
-  constructor(code: SpeechErrorCode, message: string) {
-    super(message);
+  constructor(
+    code: SpeechErrorCode,
+    message: string,
+    options?: { cause?: unknown },
+  ) {
+    super(message, options);
     this.name = "SpeechError";
     this.code = code;
   }
