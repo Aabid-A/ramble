@@ -2,7 +2,7 @@
 // neural voice can replace the implementation later without touching callers.
 
 export type SpeechErrorCode =
-  "invalid-sentence" | "say-failed" | "convert-failed";
+  "invalid-sentence" | "invalid-voice" | "say-failed" | "convert-failed";
 
 export class SpeechError extends Error {
   readonly code: SpeechErrorCode;
@@ -26,7 +26,3 @@ export type SpeechAudio = {
 export interface Speech {
   speak(sentence: string): Promise<SpeechAudio>;
 }
-
-// Longest sentence Ramble will render in one call. A sentence is spoken
-// aloud, so anything longer is a mistake in the caller, not a real sentence.
-export const maxSentenceLength = 2000;

@@ -95,6 +95,27 @@ describe("createSaySpeech", () => {
     );
   });
 
+  it("rejects a voice name that starts with a dash, before running say", async () => {
+    const { run, calls } = fakeRun();
+    const error = await createSaySpeech({ run, voice: "-x" })
+      .speak("Hi")
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: "invalid-voice" });
+    expect(calls).toHaveLength(0);
+  });
+
+  it("wraps a rendered file that cannot be read as say-failed, keeping the cause", async () => {
+    // This run writes nothing, so reading the WAV fails.
+    const run: Run = async () => {};
+    const error = await createSaySpeech({ run })
+      .speak("Hi")
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      code: "say-failed",
+      cause: expect.any(Error),
+    });
+  });
+
   it("rejects an empty or over-long sentence before running anything", async () => {
     const { run, calls } = fakeRun();
     const speech = createSaySpeech({ run });

@@ -8,7 +8,6 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 
 import {
-  maxSentenceLength,
   SpeechError,
   type Speech,
   type SpeechAudio,
@@ -18,12 +17,16 @@ import {
 // Runs one program with an argument array. Tests pass a fake in its place.
 export type Run = (file: string, args: readonly string[]) => Promise<void>;
 
+// Longest sentence Ramble will render in one call. A sentence is spoken
+// aloud, so anything longer is a mistake in the caller, not a real sentence.
+const maxSentenceLength = 2000;
+
 // A hung `say` or `afconvert` is killed after this long, so a request cannot stay open.
 const commandTimeoutMs = 20_000;
 
 const execFileAsync = promisify(execFile);
 
-const runProgram: Run = async (file, args) => {
+export const runProgram: Run = async (file, args) => {
   await execFileAsync(file, [...args], { timeout: commandTimeoutMs });
 };
 
@@ -33,7 +36,7 @@ type SaySettings = {
   run?: Run;
 };
 
-type StepCode = Exclude<SpeechErrorCode, "invalid-sentence">;
+type StepCode = Exclude<SpeechErrorCode, "invalid-sentence" | "invalid-voice">;
 
 export function createSaySpeech(settings: SaySettings = {}): Speech {
   const run = settings.run ?? runProgram;
@@ -46,8 +49,19 @@ export function createSaySpeech(settings: SaySettings = {}): Speech {
           `A sentence must have 1 to ${maxSentenceLength} characters.`,
         );
       }
+      // A voice starting with "-" would be read by say as an option, not a name.
+      if (settings.voice?.startsWith("-")) {
+        throw new SpeechError(
+          "invalid-voice",
+          "The voice name must not start with '-'. Check the voice in settings.",
+        );
+      }
 
-      const dir = await mkdtemp(join(tmpdir(), "ramble-speech-"));
+      const dir = await wrapStep(
+        "say-failed",
+        "Could not make a folder for the audio.",
+        () => mkdtemp(join(tmpdir(), "ramble-speech-")),
+      );
       try {
         const aiff = join(dir, "speech.aiff");
         const wav = join(dir, "speech.wav");
@@ -70,10 +84,12 @@ export function createSaySpeech(settings: SaySettings = {}): Speech {
           wav,
         ]);
 
-        return {
-          bytes: Uint8Array.from(await readFile(wav)),
-          mimeType: "audio/wav",
-        };
+        const bytes = await wrapStep(
+          "say-failed",
+          "Could not read the rendered audio.",
+          () => readFile(wav),
+        );
+        return { bytes: Uint8Array.from(bytes), mimeType: "audio/wav" };
       } finally {
         await rm(dir, { recursive: true, force: true });
       }
@@ -103,6 +119,19 @@ async function step(
       `${file} could not finish. Try again; if it keeps failing, run "${file} hello" in Terminal.`,
       { cause },
     );
+  }
+}
+
+// Turns an unexpected filesystem error into a typed SpeechError, keeping the cause.
+async function wrapStep<T>(
+  code: StepCode,
+  message: string,
+  work: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await work();
+  } catch (cause) {
+    throw new SpeechError(code, message, { cause });
   }
 }
 
