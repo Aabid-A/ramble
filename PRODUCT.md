@@ -45,8 +45,9 @@ line.
 
 1. Ramble does not write code. It files issues, reports and passes on my
    steering; agents build.
-2. No cloud hosting. Audio, transcriptions and history stay on my Mac; only a
-   ramble's cleaned text goes to the model.
+2. No cloud hosting. Audio, transcriptions and history stay on my Mac. The
+   model sees only a ramble's cleaned text plus the GitHub text a draft or a
+   "tell me more" needs (repo descriptions, an issue title, a PR's summary).
 3. Nothing changes on GitHub without my spoken yes.
 4. No always-on microphone: no wake word, no listening without a tap.
 5. No merging pull requests or deleting anything by voice.

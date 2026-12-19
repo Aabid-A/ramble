@@ -6,7 +6,7 @@ Watching a ramble get cleaned, split and allocated is the owner's way of learnin
 
 ### Acceptance criteria
 
-- [ ] When a ramble stops, the particles break into the hologram and play each stage's events as the stage finishes: removed words fall away, segments split off, repo names light with their top-three score bars, segments move to their repo and form draft cards, a segment matching an issue snaps to it. Then the visual settles back.
+- [ ] When a ramble stops, the particles break into the hologram and play each stage's events as the stage finishes: the words split into tokens, removed words fall away, segments split off, repo names and key words light up, repos show their top-three score bars, segments move to their repo and form draft cards, a segment matching an issue snaps to it. Then the visual settles back.
 - [ ] Nothing waits on the animation: the review panel and read-back come as soon as drafting returns, and the hologram skips ahead if behind.
 - [ ] The stage panel lists every stage with its input, output, token count and time; a correction applied from the vocabulary is marked; editing a word there re-runs from cleaning.
 - [ ] Under reduced motion the stage panel alone shows the same results.

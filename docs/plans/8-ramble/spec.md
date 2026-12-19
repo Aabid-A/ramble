@@ -45,7 +45,7 @@ explains each stage with a diagram, using the last ramble as the example.
 4. **Unsure repo.** When code scores are close and the model is unsure too, Ramble asks "Minaara landing page or portfolio website?" before reading drafts back. The owner answers by name or number. The answer is saved to the vocabulary.
 5. **Correct a word.** "No, I said herdr" (or editing the word in the stage panel) re-runs the stages from cleaning, saves heard → meant, and the stage panel marks the correction as applied next time.
 6. **Learn a stage.** In the stage panel, the owner opens a stage and chooses "How it works". The How it works view shows that stage's diagram, a short explanation and the last ramble flowing through it (for repo matching: the words, their sound-alike codes and the score sum per repo). Esc or "Back to Ramble" returns to the main screen with the panel still open.
-7. **Change what is watched.** "Watch radar", "stop watching the CV", "focus on airmouse and radar", "focus off", "call airmouse the hand thing". Ramble reads back and saves on yes. The repo strip on screen shows watched repos and marks focus.
+7. **Change what is watched.** "Watch radar", "stop watching the CV", "focus on airmouse and radar", "focus off", "call airmouse the hand thing". Ramble saves at once and says what changed ("Watching radar."); local settings need no yes, only GitHub writes and deleting history do. The repo strip on screen shows watched repos and marks focus.
 
 ### Surfaces
 
@@ -90,11 +90,11 @@ Spoken (templates; same shape every time):
 - In flight: "{repo}: an agent is working on issue {number}, '{title}'."
 - Done: "{repo}: merged '{title}'." / closed issues by title.
 - End: "That's everything since {time}."
-- Read-backs: "Revise on {repo} PR {n}: {words}. Send?" / "Reply on {repo} issue {n}: {words}. Send?" / "Pick option {X} for '{question}' on {repo} PR {n}. Send?" / "Approve {repo} PR {n}, '{title}'. Send?" / "{k} drafts: {per-repo counts}. File them?"
+- Read-backs: "Revise on {repo} PR {n}: {words}. Send?" / "Reply on {repo} issue {n}: {words}. Send?" / "Pick option {X} for '{question}' on {repo} PR {n}. Send?" / "Unblock {repo} issue {n}: {words}. Send?" / "Approve {repo} PR {n}, '{title}'. Send?" / "{k} drafts: {per-repo counts}. File them?"
 - Results: "Sent." / "Filed {k}: {repo #n, …}." / "Watching {repo}." / "Focus on {repos}." / "Got it: {heard} means {meant}."
 
 On screen:
-- Actions: "Start a ramble" (while listening: "Stop and draft"), "Play update" (while playing: "Stop"), "File drafts", "Drop", "Redo", "How it works", "Back to Ramble".
+- Actions: "Start a ramble" (while listening: "Stop and draft"), "Play update" (while playing: "Stop"), "File drafts", "Drop", "Redo", "How it works", "Back to Ramble". "File drafts" plays the spoken read-back and listens for the yes; no button writes to GitHub by itself.
 - States: "Listening", "Transcribing", "Splitting", "Matching repos", "Drafting", "Ready to file".
 - Errors (what happened to the work, then the next step):
   - "GitHub CLI isn't signed in. Run `gh auth login` in a terminal, then reload."
@@ -153,7 +153,7 @@ Settled with the owner in the grill session on #8 (comment `issuecomment-7870935
 
 ## Assumptions
 
-- Whisper model: `large-v3-turbo` (quantised), not `small.en`: accuracy comes before speed, and on Apple silicon it should still transcribe 30 seconds in about 2 seconds. Task 04 measures it; if the 8-second ramble-to-drafts target fails, it drops to `medium.en` and says so in its PR.
+- Whisper model: `large-v3-turbo` (quantised), not a smaller one: accuracy comes before speed, and on Apple silicon it should still transcribe 30 seconds in about 2 seconds. Task 04 measures it; if ramble to drafts misses 8 seconds, it keeps the model and reports the miss rather than trading accuracy for speed.
 - `ffmpeg` (already installed) converts browser audio for whisper and history audio to Opus: whisper.cpp reads WAV, and browsers record WebM/Opus.
 - The first update line is measured from page open to the count line on screen and the update ready to play: browsers block sound until a tap, so the play itself needs one.
 - "Clear winner" in repo matching: top score at least 0.6 and at least 0.2 ahead of the next; tuned later from history.
@@ -162,6 +162,7 @@ Settled with the owner in the grill session on #8 (comment `issuecomment-7870935
 - Since the last update heard: the time is saved when the update finishes playing or the owner says "that's enough"; the first ever update covers the last 24 hours.
 - Spoken commands are matched by code, so a ramble that happens to start with "next" is read as a command; saying "ramble:" first forces a ramble. Rare, and it saves a model call.
 - End-to-end tests run against fakes for `gh`, whisper, `say`, `hc` and the model (an env flag selects them) and a recorded audio file as the microphone, so CI needs none of them.
+- PRODUCT.md's Voice examples ("Start a ramble", the success and error lines) are the planner's wording built from the owner's answers, not the owner's own; the owner edits them in this PR if they read wrong.
 - Components live under `src/app/_components/`, a private App Router folder, since ARCHITECTURE.md names no component folder yet; end-to-end tests live in `tests/e2e/`.
 
 ## Success measure
