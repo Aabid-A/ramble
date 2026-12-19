@@ -1,0 +1,389 @@
+{
+  "candidates": [
+    {
+      "fullName": "Aabid-A/ramble",
+      "name": "ramble",
+      "seedWords": [
+        "ramble",
+        "transcription",
+        "segment",
+        "stage",
+        "stage panel",
+        "draft",
+        "vocabulary",
+        "history",
+        "update",
+        "repo",
+        "watched repo",
+        "focus",
+        "issue",
+        "factory",
+        "factory agent"
+      ],
+      "focused": false
+    },
+    {
+      "fullName": "Aabid-A/herdr-config",
+      "name": "herdr-config",
+      "seedWords": ["herdr", "config"],
+      "focused": false
+    },
+    {
+      "fullName": "Aabid-A/herdr-sandbox",
+      "name": "herdr-sandbox",
+      "seedWords": ["herdr", "sandbox"],
+      "focused": false
+    },
+    {
+      "fullName": "Aabid-A/code-factory",
+      "name": "code-factory",
+      "seedWords": ["code", "factory"],
+      "focused": false
+    },
+    {
+      "fullName": "Aabid-A/portfolio-website",
+      "name": "portfolio-website",
+      "seedWords": ["portfolio", "website", "aabid", "anas"],
+      "focused": false
+    },
+    {
+      "fullName": "Aabid-A/airmouse",
+      "name": "airmouse",
+      "seedWords": [
+        "airmouse",
+        "hand",
+        "hand model",
+        "pointer",
+        "active region",
+        "control mode",
+        "clutch",
+        "fist",
+        "gesture",
+        "pinch",
+        "open palm",
+        "scroll",
+        "hold ring",
+        "paused",
+        "preview",
+        "privacy preview",
+        "camera-on indicator",
+        "no hand",
+        "calibrate mode",
+        "cursor path",
+        "snapshot"
+      ],
+      "focused": false
+    },
+    {
+      "fullName": "Aabid-A/minaara-landingpage",
+      "name": "minaara-landingpage",
+      "seedWords": ["minaara", "landingpage", "landing", "page"],
+      "focused": false
+    },
+    {
+      "fullName": "Aabid-A/Aabid_Anas_CV",
+      "name": "Aabid_Anas_CV",
+      "seedWords": ["aabid", "anas", "cv"],
+      "focused": false
+    },
+    {
+      "fullName": "Aabid-A/public-throwaway",
+      "name": "public-throwaway",
+      "seedWords": ["public", "throwaway"],
+      "focused": false
+    },
+    {
+      "fullName": "Aabid-A/radar",
+      "name": "radar",
+      "seedWords": ["radar"],
+      "focused": false
+    },
+    {
+      "fullName": "Aabid-A/crowd-computer",
+      "name": "crowd-computer",
+      "seedWords": [
+        "crowd",
+        "computer",
+        "node",
+        "coordinator",
+        "worker",
+        "leader",
+        "follower",
+        "term",
+        "log entry",
+        "commit",
+        "quorum",
+        "partition",
+        "job",
+        "frame",
+        "tile",
+        "heartbeat",
+        "lease",
+        "liar",
+        "straggler",
+        "zoom",
+        "values text"
+      ],
+      "focused": false
+    },
+    {
+      "fullName": "Aabid-A/minaara-webapp",
+      "name": "minaara-webapp",
+      "seedWords": ["minaara", "webapp", "web"],
+      "focused": false
+    },
+    {
+      "fullName": "Aabid-A/minaara-phoneapp",
+      "name": "minaara-phoneapp",
+      "seedWords": ["minaara", "phoneapp"],
+      "focused": false
+    },
+    {
+      "fullName": "Aabid-A/raindrop-journey",
+      "name": "raindrop-journey",
+      "seedWords": ["raindrop", "journey"],
+      "focused": false
+    }
+  ],
+  "openIssues": {
+    "Aabid-A/ramble": [
+      {
+        "number": 39,
+        "title": "Scope the rest of ramble"
+      },
+      {
+        "number": 34,
+        "title": "Add speed budgets for the local stages"
+      },
+      {
+        "number": 33,
+        "title": "Build the How it works view"
+      },
+      {
+        "number": 32,
+        "title": "Turn the voice visual into the stage hologram, with the stage panel"
+      },
+      {
+        "number": 31,
+        "title": "Build the live voice visual"
+      },
+      {
+        "number": 30,
+        "title": "Build the main screen: talk, hear the update, review drafts"
+      },
+      {
+        "number": 28,
+        "title": "Answer the update by voice"
+      },
+      {
+        "number": 27,
+        "title": "Keep the history and work out the goal numbers"
+      },
+      {
+        "number": 26,
+        "title": "Run a ramble end to end and file drafts after a yes"
+      },
+      {
+        "number": 25,
+        "title": "Recognise spoken commands"
+      },
+      {
+        "number": 24,
+        "title": "Draft issues and comments with one Haiku call"
+      },
+      {
+        "number": 23,
+        "title": "Clean, split and match a ramble in code"
+      },
+      {
+        "number": 22,
+        "title": "Transcribe a ramble with whisper.cpp"
+      },
+      {
+        "number": 20,
+        "title": "Gather the update from GitHub and Herdr"
+      },
+      {
+        "number": 8,
+        "title": "Ramble: talk to my GitHub repos by voice"
+      },
+      {
+        "number": 1,
+        "title": "Factory ledger"
+      }
+    ],
+    "Aabid-A/herdr-config": [],
+    "Aabid-A/herdr-sandbox": [],
+    "Aabid-A/code-factory": [],
+    "Aabid-A/portfolio-website": [
+      {
+        "number": 24,
+        "title": "Scope the rest of portfolio-website"
+      }
+    ],
+    "Aabid-A/airmouse": [
+      {
+        "number": 48,
+        "title": "Proposal: grab-scroll with a thumb-to-middle-finger pinch"
+      },
+      {
+        "number": 47,
+        "title": "Range: tracking struggles when I move away from the camera (investigation and proposal)"
+      },
+      {
+        "number": 44,
+        "title": "Proposal: swipe Gestures for macOS Spaces and Mission Control"
+      },
+      {
+        "number": 38,
+        "title": "Relative control mode (default) with a fist clutch and multiple displays"
+      },
+      {
+        "number": 23,
+        "title": "git-guardrails blocks commits made in a task worktree"
+      },
+      {
+        "number": 15,
+        "title": "Right-click with a Gesture"
+      },
+      {
+        "number": 12,
+        "title": "Polish the Preview for the demo clip"
+      },
+      {
+        "number": 10,
+        "title": "Click and drag with a Pinch"
+      },
+      {
+        "number": 9,
+        "title": "Move the cursor with the Pointer through the Active region"
+      },
+      {
+        "number": 8,
+        "title": "Add --calibrate with rotate and mirror for the overhead camera"
+      },
+      {
+        "number": 1,
+        "title": "Spec: airmouse v1 \u2013 cursor control by hand in the air"
+      }
+    ],
+    "Aabid-A/minaara-landingpage": [],
+    "Aabid-A/Aabid_Anas_CV": [],
+    "Aabid-A/public-throwaway": [],
+    "Aabid-A/radar": [
+      {
+        "number": 165,
+        "title": "Learn panel in the reader that walks through the paper"
+      },
+      {
+        "number": 163,
+        "title": "Learn from papers in the reader"
+      },
+      {
+        "number": 160,
+        "title": "Undo with a two-finger tap and preview the Pencil while it hovers"
+      },
+      {
+        "number": 146,
+        "title": "Export a paper with its marks as a PDF"
+      },
+      {
+        "number": 145,
+        "title": "Highlight selected text in a PDF"
+      },
+      {
+        "number": 144,
+        "title": "Pin typed notes to a spot on a PDF page"
+      },
+      {
+        "number": 143,
+        "title": "Read papers in Radar and draw on them with pen and highlighter"
+      },
+      {
+        "number": 142,
+        "title": "Spec: Read and mark up papers with the Apple Pencil"
+      },
+      {
+        "number": 137,
+        "title": "Try finer judge scores on 20 papers"
+      },
+      {
+        "number": 133,
+        "title": "Show startup ideas in Explore"
+      },
+      {
+        "number": 132,
+        "title": "Judge promising papers as startup ideas"
+      },
+      {
+        "number": 123,
+        "title": "Fix slow site restarts at login, leftover notes and an unprotected build folder"
+      },
+      {
+        "number": 114,
+        "title": "Rebuild and restart the site after a code change without risking downtime"
+      },
+      {
+        "number": 113,
+        "title": "Add npm run schedule to keep the site on and update every morning"
+      },
+      {
+        "number": 112,
+        "title": "Add the autopilot run: due check, safe pull, update, failure notification"
+      },
+      {
+        "number": 108,
+        "title": "Spec: Daily update (laptop autopilot)"
+      },
+      {
+        "number": 94,
+        "title": "Share one reader across all devices in personal mode"
+      },
+      {
+        "number": 91,
+        "title": "Restyle Saved with groups, notes and moves"
+      },
+      {
+        "number": 90,
+        "title": "Build Explore with filters, search and Tune ranking"
+      },
+      {
+        "number": 89,
+        "title": "Add a page for each paper with scores, details and reading path"
+      },
+      {
+        "number": 88,
+        "title": "Build the Today page as the home page"
+      },
+      {
+        "number": 84,
+        "title": "Switch the design tokens to the cinematic dark look"
+      },
+      {
+        "number": 82,
+        "title": "Spec: Today, Explore and Saved in a dark look"
+      },
+      {
+        "number": 76,
+        "title": "Add Claude Haiku as a judge provider and compare it with Gemini on the eval"
+      },
+      {
+        "number": 14,
+        "title": "Factory digest"
+      },
+      {
+        "number": 13,
+        "title": "Draft a weekly Twitter thread from each briefing"
+      }
+    ],
+    "Aabid-A/crowd-computer": [
+      {
+        "number": 29,
+        "title": "Add Raft pre-vote so a rejoining node can't force an election"
+      }
+    ],
+    "Aabid-A/minaara-webapp": [],
+    "Aabid-A/minaara-phoneapp": [],
+    "Aabid-A/raindrop-journey": []
+  }
+}

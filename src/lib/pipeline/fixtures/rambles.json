@@ -1,0 +1,515 @@
+{
+  "vocabulary": {
+    "corrections": {
+      "minara": "minaara"
+    },
+    "nicknames": {
+      "the hand thing": "airmouse",
+      "my site": "portfolio-website"
+    }
+  },
+  "rambles": [
+    {
+      "id": "airmouse-then-radar",
+      "transcription": "Um, so the airmouse scroll is like way too fast, it jumps a whole page. Uh, it should slow down when I, when I pinch. Oh and for radar, the the reader should remember where I stopped in a paper.",
+      "cleaned": "So the airmouse scroll is way too fast, it jumps a whole page. It should slow down when I pinch. Oh and for radar, the reader should remember where I stopped in a paper.",
+      "segments": [
+        {
+          "text": "So the airmouse scroll is way too fast, it jumps a whole page. It should slow down when I pinch.",
+          "repo": "Aabid-A/airmouse",
+          "status": "clear"
+        },
+        {
+          "text": "For radar, the reader should remember where I stopped in a paper.",
+          "repo": "Aabid-A/radar",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "radar-issue-number",
+      "transcription": "Okay radar, issue 146, the export should keep the highlighter colours. And another thing, airmouse needs a way to pause tracking with an open palm.",
+      "cleaned": "Okay radar, issue 146, the export should keep the highlighter colours. And another thing, airmouse needs a way to pause tracking with an open palm.",
+      "segments": [
+        {
+          "text": "Okay radar, issue 146, the export should keep the highlighter colours.",
+          "repo": "Aabid-A/radar",
+          "status": "clear",
+          "issue": 146
+        },
+        {
+          "text": "And another thing, airmouse needs a way to pause tracking with an open palm.",
+          "repo": "Aabid-A/airmouse",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "herdr-alone-is-close",
+      "transcription": "Herdr should, um, show which agent is blocked in the sidebar.",
+      "cleaned": "Herdr should show which agent is blocked in the sidebar.",
+      "segments": [
+        {
+          "text": "Herdr should show which agent is blocked in the sidebar.",
+          "repo": "Aabid-A/herdr-sandbox",
+          "status": "close"
+        }
+      ]
+    },
+    {
+      "id": "sandbox-then-crowd",
+      "transcription": "Uh, herdr sandbox, I want a, a script that resets the sandbox every morning. Also crowd computer, the leader election takes way too long after a node drops, like ten seconds.",
+      "cleaned": "Herdr sandbox, I want a script that resets the sandbox every morning. Also crowd computer, the leader election takes way too long after a node drops, like ten seconds.",
+      "segments": [
+        {
+          "text": "Herdr sandbox, I want a script that resets the sandbox every morning.",
+          "repo": "Aabid-A/herdr-sandbox",
+          "status": "clear"
+        },
+        {
+          "text": "Crowd computer, the leader election takes way too long after a node drops, like ten seconds.",
+          "repo": "Aabid-A/crowd-computer",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "nickname-then-cv",
+      "transcription": "So the hand thing, um, needs a right click gesture, like a two finger tap. Oh and, uh, on the CV, move the dissertation above the internship.",
+      "cleaned": "So the hand thing needs a right click gesture, a two finger tap. Oh and on the CV, move the dissertation above the internship.",
+      "segments": [
+        {
+          "text": "So the hand thing needs a right click gesture, a two finger tap.",
+          "repo": "Aabid-A/airmouse",
+          "status": "clear",
+          "issue": 15
+        },
+        {
+          "text": "On the CV, move the dissertation above the internship.",
+          "repo": "Aabid-A/Aabid_Anas_CV",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "minaara-alone-is-close",
+      "transcription": "Minaara, the, the waitlist form needs a thank you message after you join.",
+      "cleaned": "Minaara, the waitlist form needs a thank you message after you join.",
+      "segments": [
+        {
+          "text": "Minaara, the waitlist form needs a thank you message after you join.",
+          "repo": "Aabid-A/minaara-landingpage",
+          "status": "close"
+        }
+      ]
+    },
+    {
+      "id": "landing-page-then-webapp",
+      "transcription": "Um the minaara landing page hero takes like four seconds to load on my phone. It should, it should show the courtyard straight away. Oh and the minaara web app needs the same courtyard colours.",
+      "cleaned": "The minaara landing page hero takes like four seconds to load on my phone. It should show the courtyard straight away. Oh and the minaara web app needs the same courtyard colours.",
+      "segments": [
+        {
+          "text": "The minaara landing page hero takes like four seconds to load on my phone. It should show the courtyard straight away.",
+          "repo": "Aabid-A/minaara-landingpage",
+          "status": "clear"
+        },
+        {
+          "text": "The minaara web app needs the same courtyard colours.",
+          "repo": "Aabid-A/minaara-webapp",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "three-repos",
+      "transcription": "Okay three things. Radar, the judge scores should show their reasons. Crowd computer, add a heartbeat timeout setting. And the portfolio website, the plane should fly slower over the clouds.",
+      "cleaned": "Okay three things. Radar, the judge scores should show their reasons. Crowd computer, add a heartbeat timeout setting. And the portfolio website, the plane should fly slower over the clouds.",
+      "segments": [
+        {
+          "text": "Okay three things. Radar, the judge scores should show their reasons.",
+          "repo": "Aabid-A/radar",
+          "status": "clear",
+          "top": [
+            {
+              "repo": "Aabid-A/radar",
+              "score": 0.95
+            },
+            {
+              "repo": "Aabid-A/Aabid_Anas_CV",
+              "score": 0
+            },
+            {
+              "repo": "Aabid-A/airmouse",
+              "score": 0
+            }
+          ]
+        },
+        {
+          "text": "Crowd computer, add a heartbeat timeout setting.",
+          "repo": "Aabid-A/crowd-computer",
+          "status": "clear",
+          "top": [
+            {
+              "repo": "Aabid-A/crowd-computer",
+              "score": 1
+            },
+            {
+              "repo": "Aabid-A/Aabid_Anas_CV",
+              "score": 0
+            },
+            {
+              "repo": "Aabid-A/airmouse",
+              "score": 0
+            }
+          ]
+        },
+        {
+          "text": "And the portfolio website, the plane should fly slower over the clouds.",
+          "repo": "Aabid-A/portfolio-website",
+          "status": "clear",
+          "top": [
+            {
+              "repo": "Aabid-A/portfolio-website",
+              "score": 0.98
+            },
+            {
+              "repo": "Aabid-A/Aabid_Anas_CV",
+              "score": 0
+            },
+            {
+              "repo": "Aabid-A/airmouse",
+              "score": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "factory-then-ramble",
+      "transcription": "Code factory, um, the digest should list PRs that wait for me first. You know, like at the top. Also ramble, the stage panel should show the timing for each stage.",
+      "cleaned": "Code factory, the digest should list PRs that wait for me first. At the top. Also ramble, the stage panel should show the timing for each stage.",
+      "segments": [
+        {
+          "text": "Code factory, the digest should list PRs that wait for me first. At the top.",
+          "repo": "Aabid-A/code-factory",
+          "status": "clear"
+        },
+        {
+          "text": "Ramble, the stage panel should show the timing for each stage.",
+          "repo": "Aabid-A/ramble",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "misheard-radar-then-portfolio",
+      "transcription": "The rader explore page should, um, hide papers I already read. Also the portfolio, the plane should land at the contact section.",
+      "cleaned": "The rader explore page should hide papers I already read. Also the portfolio, the plane should land at the contact section.",
+      "segments": [
+        {
+          "text": "The rader explore page should hide papers I already read.",
+          "repo": "Aabid-A/radar",
+          "status": "clear"
+        },
+        {
+          "text": "The portfolio, the plane should land at the contact section.",
+          "repo": "Aabid-A/portfolio-website",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "spoken-issue-word",
+      "transcription": "Air mouse needs to, uh, work when I sit further from the camera, this is issue forty seven. Uh, tracking drops past about two metres. Another thing for code factory, the digest is too long.",
+      "cleaned": "Air mouse needs to work when I sit further from the camera, this is issue forty seven. Tracking drops past about two metres. Another thing for code factory, the digest is too long.",
+      "segments": [
+        {
+          "text": "Air mouse needs to work when I sit further from the camera, this is issue forty seven. Tracking drops past about two metres.",
+          "repo": "Aabid-A/airmouse",
+          "status": "clear",
+          "issue": 47
+        },
+        {
+          "text": "Another thing for code factory, the digest is too long.",
+          "repo": "Aabid-A/code-factory",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "sound-alike-config",
+      "transcription": "Herder config, add my new keyboard shortcuts for splitting panes. And herdr sandbox should use them too.",
+      "cleaned": "Herder config, add my new keyboard shortcuts for splitting panes. And herdr sandbox should use them too.",
+      "segments": [
+        {
+          "text": "Herder config, add my new keyboard shortcuts for splitting panes.",
+          "repo": "Aabid-A/herdr-config",
+          "status": "clear"
+        },
+        {
+          "text": "And herdr sandbox should use them too.",
+          "repo": "Aabid-A/herdr-sandbox",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "corrected-minaara",
+      "transcription": "Minara phone app, the prayer times screen crashes when I rotate it. Raindrop journey, the rain sound loops with a click.",
+      "cleaned": "Minaara phone app, the prayer times screen crashes when I rotate it. Raindrop journey, the rain sound loops with a click.",
+      "segments": [
+        {
+          "text": "Minaara phone app, the prayer times screen crashes when I rotate it.",
+          "repo": "Aabid-A/minaara-phoneapp",
+          "status": "clear"
+        },
+        {
+          "text": "Raindrop journey, the rain sound loops with a click.",
+          "repo": "Aabid-A/raindrop-journey",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "glossary-only-airmouse",
+      "transcription": "The clutch, um, feels laggy. When I make a fist the pointer jumps before it locks. Oh and radar should, um, show the paper's code link.",
+      "cleaned": "The clutch feels laggy. When I make a fist the pointer jumps before it locks. Oh and radar should show the paper's code link.",
+      "segments": [
+        {
+          "text": "The clutch feels laggy. When I make a fist the pointer jumps before it locks.",
+          "repo": "Aabid-A/airmouse",
+          "status": "clear"
+        },
+        {
+          "text": "Radar should show the paper's code link.",
+          "repo": "Aabid-A/radar",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "glossary-only-crowd",
+      "transcription": "Um, the quorum check is wrong when a partition heals, the old leader keeps its lease. Also on ramble, cleaning should keep the word like when I compare things.",
+      "cleaned": "The quorum check is wrong when a partition heals, the old leader keeps its lease. Also on ramble, cleaning should keep the word like when I compare things.",
+      "segments": [
+        {
+          "text": "The quorum check is wrong when a partition heals, the old leader keeps its lease.",
+          "repo": "Aabid-A/crowd-computer",
+          "status": "clear"
+        },
+        {
+          "text": "On ramble, cleaning should keep the word like when I compare things.",
+          "repo": "Aabid-A/ramble",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "also-same-repo",
+      "transcription": "Radar, the PDF highlighter should, um, snap to whole words. Also radar should let me export the marks as a PDF.",
+      "cleaned": "Radar, the PDF highlighter should snap to whole words. Also radar should let me export the marks as a PDF.",
+      "segments": [
+        {
+          "text": "Radar, the PDF highlighter should snap to whole words.",
+          "repo": "Aabid-A/radar",
+          "status": "clear"
+        },
+        {
+          "text": "Radar should let me export the marks as a PDF.",
+          "repo": "Aabid-A/radar",
+          "status": "clear",
+          "issue": 146
+        }
+      ]
+    },
+    {
+      "id": "nickname-site-then-raindrop",
+      "transcription": "On my site, the, the star chart should, like, twinkle a bit. Oh and the raindrop journey intro is too long.",
+      "cleaned": "On my site, the star chart should twinkle a bit. Oh and the raindrop journey intro is too long.",
+      "segments": [
+        {
+          "text": "On my site, the star chart should twinkle a bit.",
+          "repo": "Aabid-A/portfolio-website",
+          "status": "clear"
+        },
+        {
+          "text": "The raindrop journey intro is too long.",
+          "repo": "Aabid-A/raindrop-journey",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "ramble-issue-title",
+      "transcription": "Ramble, the how it works view needs the last ramble's numbers, not the sample. Uh, and the CV needs my new email.",
+      "cleaned": "Ramble, the how it works view needs the last ramble's numbers, not the sample. And the CV needs my new email.",
+      "segments": [
+        {
+          "text": "Ramble, the how it works view needs the last ramble's numbers, not the sample.",
+          "repo": "Aabid-A/ramble",
+          "status": "clear",
+          "issue": 33
+        },
+        {
+          "text": "And the CV needs my new email.",
+          "repo": "Aabid-A/Aabid_Anas_CV",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "public-throwaway-then-airmouse",
+      "transcription": "Put a test page on public throwaway so I can try the share link. Oh and, um, airmouse should show the camera on indicator.",
+      "cleaned": "Put a test page on public throwaway so I can try the share link. Oh and airmouse should show the camera on indicator.",
+      "segments": [
+        {
+          "text": "Put a test page on public throwaway so I can try the share link.",
+          "repo": "Aabid-A/public-throwaway",
+          "status": "clear"
+        },
+        {
+          "text": "Airmouse should show the camera on indicator.",
+          "repo": "Aabid-A/airmouse",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "close-then-clear",
+      "transcription": "Um so herdr, uh, I keep losing which pane has the lead agent. And airmouse, the scroll, the scroll should have momentum like a trackpad.",
+      "cleaned": "So herdr, I keep losing which pane has the lead agent. And airmouse, the scroll should have momentum like a trackpad.",
+      "segments": [
+        {
+          "text": "So herdr, I keep losing which pane has the lead agent.",
+          "repo": "Aabid-A/herdr-config",
+          "status": "close",
+          "top": [
+            {
+              "repo": "Aabid-A/herdr-config",
+              "score": 0.33
+            },
+            {
+              "repo": "Aabid-A/herdr-sandbox",
+              "score": 0.33
+            },
+            {
+              "repo": "Aabid-A/Aabid_Anas_CV",
+              "score": 0
+            }
+          ]
+        },
+        {
+          "text": "And airmouse, the scroll should have momentum like a trackpad.",
+          "repo": "Aabid-A/airmouse",
+          "status": "clear",
+          "top": [
+            {
+              "repo": "Aabid-A/airmouse",
+              "score": 0.97
+            },
+            {
+              "repo": "Aabid-A/Aabid_Anas_CV",
+              "score": 0
+            },
+            {
+              "repo": "Aabid-A/code-factory",
+              "score": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "crowd-issue-words",
+      "transcription": "Crowd computer, you know the pre vote thing, issue twenty nine, it should also cover the follower restarting. Also radar issue 165, the learn panel should quote the paper.",
+      "cleaned": "Crowd computer, the pre vote thing, issue twenty nine, it should also cover the follower restarting. Also radar issue 165, the learn panel should quote the paper.",
+      "segments": [
+        {
+          "text": "Crowd computer, the pre vote thing, issue twenty nine, it should also cover the follower restarting.",
+          "repo": "Aabid-A/crowd-computer",
+          "status": "clear",
+          "issue": 29
+        },
+        {
+          "text": "Radar issue 165, the learn panel should quote the paper.",
+          "repo": "Aabid-A/radar",
+          "status": "clear",
+          "issue": 165
+        }
+      ]
+    },
+    {
+      "id": "airmouse-issue-title",
+      "transcription": "Airmouse, click and drag with a pinch drops the drag halfway across the screen. And the minaara landing page waitlist should ask for a name.",
+      "cleaned": "Airmouse, click and drag with a pinch drops the drag halfway across the screen. And the minaara landing page waitlist should ask for a name.",
+      "segments": [
+        {
+          "text": "Airmouse, click and drag with a pinch drops the drag halfway across the screen.",
+          "repo": "Aabid-A/airmouse",
+          "status": "clear",
+          "issue": 10
+        },
+        {
+          "text": "And the minaara landing page waitlist should ask for a name.",
+          "repo": "Aabid-A/minaara-landingpage",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "first-second-third",
+      "transcription": "Uh, first, radar should email me the weekly briefing. Second, code factory needs a cheaper review model. Third, crowd computer tiles render out of order.",
+      "cleaned": "First, radar should email me the weekly briefing. Second, code factory needs a cheaper review model. Third, crowd computer tiles render out of order.",
+      "segments": [
+        {
+          "text": "First, radar should email me the weekly briefing.",
+          "repo": "Aabid-A/radar",
+          "status": "clear"
+        },
+        {
+          "text": "Second, code factory needs a cheaper review model.",
+          "repo": "Aabid-A/code-factory",
+          "status": "clear"
+        },
+        {
+          "text": "Third, crowd computer tiles render out of order.",
+          "repo": "Aabid-A/crowd-computer",
+          "status": "clear"
+        }
+      ]
+    },
+    {
+      "id": "spoken-hundreds",
+      "transcription": "Radar, issue one hundred and forty five, um, highlights should work on scanned pages too. Oh and herdr sandbox needs more disk.",
+      "cleaned": "Radar, issue one hundred and forty five highlights should work on scanned pages too. Oh and herdr sandbox needs more disk.",
+      "segments": [
+        {
+          "text": "Radar, issue one hundred and forty five highlights should work on scanned pages too.",
+          "repo": "Aabid-A/radar",
+          "status": "clear",
+          "issue": 145
+        },
+        {
+          "text": "Herdr sandbox needs more disk.",
+          "repo": "Aabid-A/herdr-sandbox",
+          "status": "clear"
+        }
+      ]
+    }
+  ],
+  "knownGaps": [
+    {
+      "id": "two-repos-in-one-sentence",
+      "why": "A sentence naming two repos goes to the stronger match: the CV idea lands on airmouse.",
+      "transcription": "Radar needs a dark mode. And for the CV, add the airmouse project under projects.",
+      "segments": [
+        {
+          "repo": "Aabid-A/radar"
+        },
+        {
+          "repo": "Aabid-A/Aabid_Anas_CV"
+        }
+      ]
+    }
+  ]
+}
