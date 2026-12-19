@@ -11,5 +11,5 @@ owner=$(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null | head -1 || true)
 [ -n "$owner" ] && say "ok   port $PORT listened by pid $owner" || { say "FAIL nothing listens on $PORT"; ok=0; }
 cwd=$(lsof -a -p "${owner:-0}" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | head -1 || true)
 [ "$cwd" = "$ROOT" ] && say "ok   server runs from this worktree" || { say "FAIL server cwd '$cwd' is not $ROOT"; ok=0; }
-curl -fs "$URL/" | grep -q '<h1>Ramble</h1>' && say "ok   home page renders" || { say "FAIL home page missing <h1>Ramble</h1>"; ok=0; }
+curl -fs "$URL/" | grep -Eq '<h1[^>]*>(<[^>]+>)*Ramble<' && say "ok   home page renders" || { say "FAIL home page has no h1 reading Ramble"; ok=0; }
 [ "$ok" = 1 ]

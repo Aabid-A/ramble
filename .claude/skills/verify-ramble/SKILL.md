@@ -18,7 +18,7 @@ All helpers run from anywhere inside the worktree.
 
 Installs dependencies if `node_modules` is missing, starts `next dev` on a
 **free random port** (3000 is often taken by someone else's server), and waits
-until the home page actually renders `<h1>Ramble</h1>`, not just until the port
+until the home page actually renders a level-1 heading reading "Ramble", not just until the port
 answers. Writes `.artifacts/<task>/run.env` (`PORT`, `PID`, `URL`, `DIR`, `ROOT`)
 and the server log to `.artifacts/<task>/server.log`. The app has no database,
 seed data or auth yet, so every launch starts empty. Two worktrees can run side
