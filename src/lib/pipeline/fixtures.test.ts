@@ -51,9 +51,11 @@ describe("fixture rambles", () => {
             where,
           ).toEqual(want.top);
         }
-        expect(issueMatching.output[i].issue?.number ?? null, where).toBe(
+        const issue = issueMatching.output[i].issue;
+        expect(issue?.number ?? null, where).toBe(
           "issue" in want ? want.issue : null,
         );
+        if (issue) expect(issue.repo, where).toBe(want.repo);
       });
     },
   );

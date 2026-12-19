@@ -28,6 +28,9 @@ describe("clean", () => {
     expect(text("I would like a pause gesture.")).toBe(
       "I would like a pause gesture.",
     );
+    // The verb stays even when a comma follows it.
+    expect(text("I'd like, um, a dark mode.")).toBe("I'd like a dark mode.");
+    expect(text("I like, the radar.")).toBe("I like, the radar.");
   });
 
   it("keeps 'like' before a number, where it means about", () => {

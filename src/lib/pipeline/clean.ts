@@ -196,12 +196,20 @@ function isFillerLike(tokens: Token[], i: number): boolean {
   const previous = tokens[i - 1];
   const next = tokens[i + 1];
   if (!next || sentenceEnd.test(token.trail)) return false;
+  // In this order: the verb right after "I", "would" ("I'd like, um, a dark
+  // mode") stays even with a comma after it.
+  if (
+    previous &&
+    !previous.trail.endsWith(",") &&
+    likeKept.has(compact(previous.core))
+  ) {
+    return false;
+  }
   // A comma after it marks the filler: "it takes, like, ten seconds".
   if (token.trail.includes(",")) return true;
   // "drops, like ten seconds" means about ten seconds: kept.
   if (readNumber([keyOf(next)], 0) !== null) return false;
   if (previous?.trail.endsWith(",")) return true;
-  if (previous && likeKept.has(compact(previous.core))) return false;
   if (comparisonNext.has(keyOf(next))) return false;
   return (
     startsSentence(tokens, i) || likeFillerAfter.has(compact(previous.core))

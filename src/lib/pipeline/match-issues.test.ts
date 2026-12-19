@@ -30,9 +30,9 @@ describe("spoken issue numbers", () => {
       title: `Issue ${number}`,
     })),
   };
-  const heard = (text: string) =>
-    matchIssues([text], [picked(0, "owner/numbered")], numbered).output[0].issue
-      ?.number ?? null;
+  const heardMatch = (text: string) =>
+    matchIssues([text], [picked(0, "owner/numbered")], numbered).output[0];
+  const heard = (text: string) => heardMatch(text).issue?.number ?? null;
 
   it("reads digits, words, hundreds and #", () => {
     expect(heard("issue 12")).toBe(12);
@@ -46,6 +46,11 @@ describe("spoken issue numbers", () => {
 
   it("reads a number only after issue, ticket or #", () => {
     expect(heard("twelve seconds")).toBeNull();
+    expect(heardMatch("ticket forty seven, the camera")).toMatchObject({
+      issue: { number: 47 },
+      reason: "number",
+    });
+    expect(heardMatch("see #146")).toMatchObject({ reason: "number" });
   });
 });
 
