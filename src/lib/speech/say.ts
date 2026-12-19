@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 
 import {
   SpeechError,
+  maxSentenceLength,
   type Speech,
   type SpeechAudio,
   type SpeechErrorCode,
@@ -16,10 +17,6 @@ import {
 
 // Runs one program with an argument array. Tests pass a fake in its place.
 export type Run = (file: string, args: readonly string[]) => Promise<void>;
-
-// Longest sentence Ramble will render in one call. A sentence is spoken
-// aloud, so anything longer is a mistake in the caller, not a real sentence.
-const maxSentenceLength = 2000;
 
 // A hung `say` or `afconvert` is killed after this long, so a request cannot stay open.
 const commandTimeoutMs = 20_000;
@@ -85,8 +82,8 @@ export function createSaySpeech(settings: SaySettings = {}): Speech {
         ]);
 
         const bytes = await wrapStep(
-          "say-failed",
-          "Could not read the rendered audio.",
+          "convert-failed",
+          "Could not read the converted audio.",
           () => readFile(wav),
         );
         return { bytes: Uint8Array.from(bytes), mimeType: "audio/wav" };

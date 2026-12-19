@@ -53,11 +53,12 @@ of the same interface, returning the same kind of audio. Nothing outside
 
 ## When it fails
 
-`say` or `afconvert` that cannot finish, including one killed after 20 seconds,
-gives a `SpeechError` with the code `say-failed` or `convert-failed`. The error
-keeps the original cause. A missing program gets a message saying to run Ramble
-on the Mac. The route answers with HTTP 500 and that message. A sentence that is empty
-or longer than 2000 characters gives `invalid-sentence` and HTTP 400.
+`say` or `afconvert` that cannot finish gives a `SpeechError` with the code
+`say-failed` or `convert-failed`. The error keeps the original cause. Each call
+has a 20-second timeout, but a killed process is not tested yet. A missing
+program gets a message saying to run Ramble on the Mac. The route answers with
+HTTP 500 and that message. A sentence that is empty or longer than 2000
+characters gives `invalid-sentence` and HTTP 400.
 
 A voice name from settings that starts with `-` gives `invalid-voice` and HTTP
 500. The voice comes from settings, not the request, so a bad value is a server

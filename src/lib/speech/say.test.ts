@@ -104,14 +104,14 @@ describe("createSaySpeech", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("wraps a rendered file that cannot be read as say-failed, keeping the cause", async () => {
+  it("wraps a converted file that cannot be read as convert-failed, keeping the cause", async () => {
     // This run writes nothing, so reading the WAV fails.
     const run: Run = async () => {};
     const error = await createSaySpeech({ run })
       .speak("Hi")
       .catch((e: unknown) => e);
     expect(error).toMatchObject({
-      code: "say-failed",
+      code: "convert-failed",
       cause: expect.any(Error),
     });
   });

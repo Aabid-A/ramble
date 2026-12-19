@@ -1,5 +1,5 @@
 // Turns one HTTP request into one spoken sentence. The page asks for sentences
-// one at a time, so the first is ready before the rest are rendered.
+// one at a time. Whether the first is ready before the rest is not measured yet.
 
 import {
   SpeechError,
