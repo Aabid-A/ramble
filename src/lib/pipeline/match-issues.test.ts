@@ -29,6 +29,9 @@ describe("spokenNumbers", () => {
     expect(spokenNumbers("issue number twelve")).toEqual([12]);
     expect(spokenNumbers("on issue forty seven please")).toEqual([47]);
     expect(spokenNumbers("see #146")).toEqual([146]);
+    expect(spokenNumbers("issue one hundred forty six")).toEqual([146]);
+    expect(spokenNumbers("issue a hundred and twelve")).toEqual([112]);
+    expect(spokenNumbers("issue two hundred")).toEqual([200]);
     expect(spokenNumbers("ten seconds")).toEqual([]);
   });
 });

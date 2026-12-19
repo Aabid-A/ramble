@@ -37,7 +37,7 @@ type Repo = {
   checkError: string | null;
 };
 
-type WatchedRepo = Repo & {
+export type WatchedRepo = Repo & {
   /** In the owner's focus. Every watched repo is returned; callers narrow by this flag. */
   focused: boolean;
 };

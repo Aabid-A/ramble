@@ -4,31 +4,7 @@ import { clean, type Corrections } from "./clean";
 import { matchIssues, type OpenIssues } from "./match-issues";
 import { matchRepos, type Candidate, type Nicknames } from "./match-repos";
 import { split } from "./split";
-import { systemClock, type Clock } from "./stage";
-
-export { clean } from "./clean";
-export type { CleaningEvent, Corrections, Removal } from "./clean";
-export { split } from "./split";
-export type { SplittingEvent } from "./split";
-export { clearWinner, matchRepos, scoreRepos } from "./match-repos";
-export type {
-  Candidate,
-  Evidence,
-  EvidenceKind,
-  Nicknames,
-  RepoMatch,
-  RepoMatchingEvent,
-  RepoScore,
-} from "./match-repos";
-export { matchIssues, spokenNumbers, strongTitle } from "./match-issues";
-export type {
-  IssueMatch,
-  IssueMatchingEvent,
-  IssueScore,
-  OpenIssue,
-  OpenIssues,
-} from "./match-issues";
-export type { Clock, StageName, StageResult } from "./stage";
+import type { Clock } from "./stage";
 
 export type StageInputs = {
   candidates: Candidate[];
@@ -40,7 +16,7 @@ export type StageInputs = {
 export function runCodeStages(
   transcription: string,
   { candidates, vocabulary, openIssues }: StageInputs,
-  clock: Clock = systemClock,
+  clock?: Clock,
 ) {
   const cleaning = clean(transcription, vocabulary.corrections, clock);
   const splitting = split(
@@ -63,3 +39,5 @@ export function runCodeStages(
   );
   return { cleaning, splitting, repoMatching, issueMatching };
 }
+
+export type CodeStages = ReturnType<typeof runCodeStages>;

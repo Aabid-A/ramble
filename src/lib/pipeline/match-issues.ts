@@ -3,7 +3,7 @@
 import { nameParts } from "@/lib/repos/parse";
 
 import type { RepoMatch } from "./match-repos";
-import { runStage, systemClock, type Clock, type StageResult } from "./stage";
+import { runStage, type Clock, type StageResult } from "./stage";
 import { stem, stopWords, wordsOf } from "./text";
 
 export type OpenIssue = { number: number; title: string };
@@ -50,7 +50,7 @@ export type IssueMatchingEvent =
  * "Learn from papers in the reader" is not strong for "the reader should
  * remember where I stopped in a paper": two of its three words is not enough.
  */
-export const strongTitle = { minScore: 0.7, minShared: 2 };
+const strongTitle = { minScore: 0.7, minShared: 2 };
 
 // Words that open many issue titles and say nothing about which one.
 const titleNoise = new Set(
@@ -91,8 +91,18 @@ const tens: Record<string, number> = {
   ninety: 90,
 };
 
-/** "12", "twelve", "forty two" → the number, from the words after "issue". */
+/** "12", "twelve", "forty two", "one hundred and forty six" → the number. */
 function numberAt(words: string[], i: number): number | null {
+  const word = words[i];
+  const hundreds = word === "a" ? 1 : units[word];
+  if (hundreds !== undefined && hundreds < 10 && words[i + 1] === "hundred") {
+    const rest = words[i + 2] === "and" ? i + 3 : i + 2;
+    return hundreds * 100 + (belowHundred(words, rest) ?? 0);
+  }
+  return belowHundred(words, i);
+}
+
+function belowHundred(words: string[], i: number): number | null {
   const word = words[i];
   if (word === undefined) return null;
   if (/^\d+$/.test(word)) return Number(word);
@@ -164,7 +174,7 @@ export function matchIssues(
   segments: string[],
   repoMatches: RepoMatch[],
   openIssues: OpenIssues,
-  clock: Clock = systemClock,
+  clock?: Clock,
 ): StageResult<IssueMatch[], IssueMatchingEvent> {
   return runStage("issue-matching", clock, () => {
     const events: IssueMatchingEvent[] = [];

@@ -6,7 +6,7 @@ import {
   type Candidate,
   type Nicknames,
 } from "./match-repos";
-import { runStage, systemClock, type Clock, type StageResult } from "./stage";
+import { runStage, type Clock, type StageResult } from "./stage";
 
 export type SplittingEvent =
   | { type: "sentence"; index: number; text: string; repo: string | null }
@@ -16,6 +16,12 @@ export type SplittingEvent =
 
 /** A score this high means the sentence said something about a repo. */
 const minLean = 0.2;
+/**
+ * A sentence this sure of another repo, and 0.2 ahead, starts a new segment
+ * even below the clear-winner 0.6: two seed words ("the clutch and the
+ * pointer") move the topic, one ("the pointer") does not.
+ */
+const minShift = 0.5;
 
 type Piece = { text: string; cue: string | null };
 
@@ -71,7 +77,7 @@ export function split(
   cleaned: string,
   candidates: Candidate[],
   nicknames: Nicknames,
-  clock: Clock = systemClock,
+  clock?: Clock,
 ): StageResult<string[], SplittingEvent> {
   return runStage("splitting", clock, () => {
     const events: SplittingEvent[] = [];
@@ -87,7 +93,7 @@ export function split(
       .filter((piece) => /[A-Za-z0-9]/.test(piece.text));
     pieces.forEach((piece, index) => {
       const scores = scoreRepos(piece.text, candidates, nicknames);
-      const repo = clearRepo(scores);
+      const repo = clearRepo(scores, minShift);
       const lean =
         scores[0] && scores[0].score >= minLean ? scores[0].repo : null;
       events.push({ type: "sentence", index, text: piece.text, repo });

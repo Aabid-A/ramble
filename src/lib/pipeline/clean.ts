@@ -1,7 +1,7 @@
 // Cleaning: the first code stage after transcription. Applies the owner's
 // corrections, then drops stutters, fillers and repeated words, reporting each
 // change as an event. See docs/learn/cleaning.md.
-import { runStage, systemClock, type Clock, type StageResult } from "./stage";
+import { runStage, type Clock, type StageResult } from "./stage";
 import { stopWords, wordsOf } from "./text";
 
 /** The part of the vocabulary cleaning reads: heard → meant. */
@@ -14,7 +14,7 @@ export type CleaningEvent =
   | { type: "corrected"; heard: string; meant: string; word: number };
 
 type Token = {
-  /** Position in the transcription's words, for the hologram. */
+  /** Position in the transcription's words, so the stage panel can point at it. */
   word: number;
   lead: string;
   core: string;
@@ -277,7 +277,7 @@ function render(tokens: Token[]): string {
 export function clean(
   transcription: string,
   corrections: Corrections,
-  clock: Clock = systemClock,
+  clock?: Clock,
 ): StageResult<string, CleaningEvent> {
   return runStage("cleaning", clock, () => {
     const events: CleaningEvent[] = [];

@@ -58,6 +58,20 @@ describe("split", () => {
     ]);
   });
 
+  it("cuts where two seed words move the topic, under the 0.6 of a clear winner", () => {
+    // airmouse scores 0.58 from "clutch" and "pointer": not clear, but a move.
+    expect(
+      segments("Radar needs a dark mode. The clutch and the pointer lag."),
+    ).toEqual(["Radar needs a dark mode.", "The clutch and the pointer lag."]);
+  });
+
+  it("keeps a sentence with one seed word of another repo in the segment (a known limit)", () => {
+    // airmouse scores 0.35 from "pointer" alone: too little to cut on.
+    expect(segments("Radar needs a dark mode. The pointer lags.")).toEqual([
+      "Radar needs a dark mode. The pointer lags.",
+    ]);
+  });
+
   it("cuts at also, oh and and another thing, even for the same repo", () => {
     const result = split(
       "Radar needs a dark mode. Also radar should export. Oh and radar is slow. Another thing for radar: tags.",

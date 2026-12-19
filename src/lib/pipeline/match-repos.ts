@@ -1,8 +1,9 @@
 // Repo matching: scores every candidate repo for each segment from what the
 // segment says, with no model. See docs/learn/repo-matching.md.
+import type { WatchedRepo } from "@/lib/repos";
 import { nameParts } from "@/lib/repos/parse";
 
-import { runStage, systemClock, type Clock, type StageResult } from "./stage";
+import { runStage, type Clock, type StageResult } from "./stage";
 import {
   compact,
   genericSeeds,
@@ -14,15 +15,10 @@ import {
 } from "./text";
 
 /** A repo the segment could belong to: a watched repo, as the repo catalog gives it. */
-export type Candidate = {
-  /** `owner/name`. */
-  fullName: string;
-  name: string;
-  /** Name parts, README title words and GLOSSARY.md terms. */
-  seedWords: string[];
-  /** In the owner's focus. */
-  focused: boolean;
-};
+export type Candidate = Pick<
+  WatchedRepo,
+  "fullName" | "name" | "seedWords" | "focused"
+>;
 
 /** nickname → repo name, from the vocabulary. */
 export type Nicknames = Record<string, string>;
@@ -61,7 +57,7 @@ export type RepoMatchingEvent =
   | { type: "close"; segment: number; repos: string[] };
 
 /** The spec's "clear winner": top score at least 0.6 and 0.2 ahead of the next. */
-export const clearWinner = { minScore: 0.6, minLead: 0.2 };
+const clearWinner = { minScore: 0.6, minLead: 0.2 };
 
 const weights = {
   name: 0.95,
@@ -272,10 +268,16 @@ export function scoreRepos(
     .sort((a, b) => b.score - a.score || a.repo.localeCompare(b.repo));
 }
 
-/** The clear winner among scores sorted best first, or null. */
-export function clearRepo(scores: RepoScore[]): string | null {
+/**
+ * The clear winner among scores sorted best first, or null. Splitting passes
+ * a lower `minScore` to see where the topic moves; the lead stays 0.2.
+ */
+export function clearRepo(
+  scores: RepoScore[],
+  minScore = clearWinner.minScore,
+): string | null {
   const [top, next] = scores;
-  if (!top || top.score < clearWinner.minScore) return null;
+  if (!top || top.score < minScore) return null;
   if (next && round(top.score - next.score) < clearWinner.minLead) return null;
   return top.repo;
 }
@@ -284,7 +286,7 @@ export function matchRepos(
   segments: string[],
   candidates: Candidate[],
   nicknames: Nicknames,
-  clock: Clock = systemClock,
+  clock?: Clock,
 ): StageResult<RepoMatch[], RepoMatchingEvent> {
   return runStage("repo-matching", clock, () => {
     const events: RepoMatchingEvent[] = [];

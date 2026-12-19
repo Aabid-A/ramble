@@ -13,7 +13,7 @@ flowchart TD
     P --> L{"For each piece"}
     L --> Q1{"Starts with a cue?"}
     Q1 -- yes --> NEW["Start a new segment"]
-    Q1 -- no --> Q2{"Clear repo, different<br/>from this segment's?"}
+    Q1 -- no --> Q2{"Repo at 0.5 or more and 0.2 ahead,<br/>different from this segment's?"}
     Q2 -- yes --> NEW
     Q2 -- no --> JOIN["Join the current segment"]
 ```
@@ -26,10 +26,12 @@ flowchart TD
    so "it should also scroll" stays whole. "Also" and "oh and" are dropped from
    the segment's text; "another thing" stays, since it reads as part of the idea.
 3. **Repo changes.** Each piece is scored against every repo with the same code
-   as [repo matching](repo-matching.md). When a piece has a clear winner that
-   differs from the repo of the segment so far, a new segment starts. This
-   catches the topic changing too: "The clutch feels laggy" names no repo, but
-   its words belong to airmouse.
+   as [repo matching](repo-matching.md). When one repo scores at least 0.5 and
+   leads the next by 0.2, and it differs from the repo of the segment so far, a
+   new segment starts. The bar is lower than repo matching's 0.6, so the topic
+   changing counts too: "the clutch and the pointer lag" names no repo, but two
+   of airmouse's glossary terms give it 0.58. One term alone (0.35) is not
+   enough, so "The pointer lags." after a radar idea stays with radar.
 4. **Everything else joins.** A sentence with no clear repo ("It jumps a whole
    page.") stays with the sentence before it, so adjacent sentences about the
    same repo stay together.

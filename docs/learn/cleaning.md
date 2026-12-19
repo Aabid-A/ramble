@@ -6,8 +6,8 @@ any other stage reads the text, so a filler never counts as evidence for a repo
 and a draft never quotes a stutter.
 
 Cleaning is plain code with no model. Every change it makes is reported as an
-event, so the stage panel can show what was removed and the hologram can show
-the filler falling away.
+event, so the stage panel can show what was removed and the main screen can
+show the filler falling away.
 
 ## The four passes
 
