@@ -12,7 +12,7 @@ pid=$!
 printf 'PORT=%s\nPID=%s\nURL=http://localhost:%s\nDIR=%s\nROOT=%s\n' "$port" "$pid" "$port" "$dir" "$PWD" >"$dir/run.env"
 for _ in $(seq 1 60); do
   # ready = the home page renders the app name, not just that the port answered
-  if curl -fs "http://localhost:$port/" 2>/dev/null | grep -q '<h1>Ramble</h1>'; then echo "ready: http://localhost:$port (pid $pid)"; exit 0; fi
+  if curl -fs "http://localhost:$port/" 2>/dev/null | grep -Eq '<h1[^>]*>(<[^>]+>)*Ramble<'; then echo "ready: http://localhost:$port (pid $pid)"; exit 0; fi
   kill -0 "$pid" 2>/dev/null || { echo "server exited; see $dir/server.log" >&2; exit 1; }
   sleep 1
 done
