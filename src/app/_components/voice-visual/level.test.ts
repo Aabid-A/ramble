@@ -88,7 +88,9 @@ describe("pulse", () => {
     // AirPods after a Bluetooth gap: digital silence, then a word on the first live frame
     const meter = adaptiveLevel();
     for (let i = 0; i < 30; i++) meter.next(0, FRAME);
-    const out = input(0.0004, 0.015, 3, 0).map((x) => meter.next(x, FRAME).pulse);
+    const out = input(0.0004, 0.015, 3, 0).map(
+      (x) => meter.next(x, FRAME).pulse,
+    );
     // every syllable after the first second still reaches the top
     for (let beat = 1; beat < 3; beat += 0.3) {
       const syllable = out.slice(
@@ -109,7 +111,10 @@ describe("loudness", () => {
     for (let beat = 1; beat < 3.9; beat += 0.3)
       tops.push(
         Math.max(
-          ...out.slice(Math.round(beat / FRAME), Math.round((beat + 0.18) / FRAME)),
+          ...out.slice(
+            Math.round(beat / FRAME),
+            Math.round((beat + 0.18) / FRAME),
+          ),
         ),
       );
     return tops.reduce((a, b) => a + b, 0) / tops.length;
