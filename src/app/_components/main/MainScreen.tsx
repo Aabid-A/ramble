@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { ReplyRequest } from "@/lib/replies";
+import { withoutMarkers } from "@/lib/transcription/markers";
 import {
   finalWords,
   type LiveTextStop,
@@ -77,9 +78,6 @@ const NOT_GOT = "I didn't get that. Say next, repeat, or reply.";
 /** Opens a ramble answer the server couldn't use (see src/lib/rambles). */
 const NOT_UNDERSTOOD = "I didn't get that.";
 const WAITING_ANSWER = "Say yes, no, drop or redo";
-
-/** whisper prints `[BLANK_AUDIO]` and the like for silence. */
-const spoken = (text: string) => text.replace(/\[[^\]]*\]/g, "").trim();
 
 /** Shown when Ramble couldn't ask the server whether live text can run. */
 const LIVE_UNCHECKED: LiveOff = {
@@ -343,8 +341,8 @@ export function MainScreen() {
     try {
       const t = await api.transcribe(audio, expect);
       void api.discardAudio(t.audioId);
-      setLive(finalWords(spoken(t.text)));
-      const text = spoken(t.text);
+      const text = withoutMarkers(t.text);
+      setLive(finalWords(text));
       if (text === "") {
         await sayThenIdle(NOT_CAUGHT);
         return null;
@@ -545,7 +543,9 @@ export function MainScreen() {
       setPanelOpen(true); // no hologram: the stage panel shows the stages
     setLabel("Transcribing");
     for await (const event of events) {
-      if (event.type !== "transcription" || spoken(event.text) !== "") {
+      const heard =
+        event.type === "transcription" ? withoutMarkers(event.text) : null;
+      if (heard !== "") {
         setStages((s) => stagesWith(s, event));
         hologram.push(event);
       }
@@ -554,8 +554,8 @@ export function MainScreen() {
         return idle();
       }
       if (event.type === "transcription") {
-        setLive(finalWords(spoken(event.text)));
-        if (spoken(event.text) === "") {
+        setLive(finalWords(heard ?? ""));
+        if (heard === "") {
           abort.abort();
           void api.discardAudio(event.audioId);
           return sayThenIdle(NOT_CAUGHT);

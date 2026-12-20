@@ -16,6 +16,8 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
+import { withoutMarkers } from "./markers";
+
 export type TranscriptionErrorCode =
   | "not-installed"
   | "no-audio"
@@ -165,8 +167,7 @@ export function parseWords(json: unknown): Word[] {
   for (const segment of segments) {
     const raw = segment.text ?? "";
     const text = raw.trim();
-    // Markers such as [BLANK_AUDIO] or [_BEG_] are not speech.
-    if (text === "" || /^\[.*\]$/.test(text)) continue;
+    if (withoutMarkers(text) === "") continue;
     const startMs = segment.offsets?.from ?? 0;
     const endMs = segment.offsets?.to ?? startMs;
     const previous = words[words.length - 1];
