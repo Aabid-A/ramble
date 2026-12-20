@@ -6,7 +6,13 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { answerRamble, currentRamble, runRamble, type Deps } from "./index";
+import {
+  answerRamble,
+  currentRamble,
+  rerunRamble,
+  runRamble,
+  type Deps,
+} from "./index";
 
 const repos = [
   {
@@ -94,19 +100,22 @@ const three = [
   }),
 ];
 
+/** What a ramble streams, in order, when every stage runs. */
+const EVERY_STAGE = [
+  "transcription",
+  "stage",
+  "stage",
+  "stage",
+  "stage",
+  "drafting",
+  "say",
+];
+
 describe("a ramble", () => {
   it("streams the stages, reads back, and files two issues and a comment after yes", async () => {
     const { deps, calls } = setup(three);
     const events = await run(deps);
-    expect(events.map((e) => e.type)).toEqual([
-      "transcription",
-      "stage",
-      "stage",
-      "stage",
-      "stage",
-      "drafting",
-      "say",
-    ]);
+    expect(events.map((e) => e.type)).toEqual(EVERY_STAGE);
     const last = events.at(-1);
     expect(last).toMatchObject({
       say: "3 drafts: 2 for airmouse, 1 for radar. File them?",
@@ -210,5 +219,36 @@ describe("a ramble", () => {
       say: "Drafting failed.",
     });
     expect((await currentRamble(deps))?.segments.length).toBeGreaterThan(0);
+  });
+
+  it("re-runs from cleaning after a word is edited, and saves the correction", async () => {
+    const { deps } = setup(three);
+    const events = [];
+    for await (const e of rerunRamble(
+      {
+        audioId: "a1",
+        transcription: "The air mouse pointer drifts.",
+        heard: "Air",
+        meant: "airmouse",
+      },
+      deps,
+    ))
+      events.push(e);
+    expect(events.map((e) => e.type)).toEqual(EVERY_STAGE);
+    expect((await deps.store.readVocabulary()).corrections).toEqual({
+      air: "airmouse",
+    });
+    const cleaning = events[1] as Extract<
+      (typeof events)[number],
+      { type: "stage" }
+    >;
+    expect(cleaning.stage).toBe("cleaning");
+    expect(cleaning.events).toContainEqual(
+      expect.objectContaining({
+        type: "corrected",
+        heard: "air",
+        meant: "airmouse",
+      }),
+    );
   });
 });

@@ -5,6 +5,8 @@
 import { useEffect, useRef } from "react";
 
 import type { VisualState } from "./forms";
+import { Hologram } from "./Hologram";
+import type { Holo } from "./hologram";
 import { mountScene } from "./lifecycle";
 import { PauseMotion } from "./PauseMotion";
 import type { VoiceScene } from "./scene";
@@ -15,14 +17,20 @@ export type { VisualState };
 export function VoiceVisual({
   state,
   onToggle,
+  hologram = null,
 }: {
   state: VisualState;
   onToggle: () => void;
+  /** The stage hologram on show while a ramble's stages run; null keeps the ring whole. */
+  hologram?: Holo | null;
 }) {
   const host = useRef<HTMLSpanElement>(null);
   const scene = useRef<VoiceScene | null>(null);
   const invalidate = useRef<() => void>(() => {});
   const stateRef = useRef(state);
+  const segments =
+    hologram && !hologram.settling ? Math.max(1, hologram.segments.length) : 0;
+  const splitRef = useRef(segments);
 
   useEffect(() => {
     const el = host.current;
@@ -32,6 +40,7 @@ export function VoiceVisual({
       const { build } = await import("./scene"); // the scene loads only when it starts
       const built = await build(canvas);
       built.setState(stateRef.current);
+      built.setSplit(splitRef.current);
       if (alive) scene.current = built;
       return built;
     });
@@ -60,8 +69,14 @@ export function VoiceVisual({
     invalidate.current();
   }, [state]);
 
+  useEffect(() => {
+    splitRef.current = segments;
+    scene.current?.setSplit(segments);
+    invalidate.current();
+  }, [segments]);
+
   return (
-    <div className="vv-wrap">
+    <div className="vv-wrap" data-hologram={hologram !== null}>
       <button
         type="button"
         className="vv"
@@ -82,6 +97,7 @@ export function VoiceVisual({
           />
         </span>
       </button>
+      {hologram && <Hologram holo={hologram} />}
       <PauseMotion />
     </div>
   );

@@ -1,0 +1,814 @@
+{
+  "clear": [
+    {
+      "type": "transcription",
+      "audioId": "a1",
+      "text": "So the hand thing, um, needs a right click gesture, like a two finger tap. Oh and, uh, the minara landing page waitlist should ask for a name.",
+      "ms": 1900
+    },
+    {
+      "type": "stage",
+      "stage": "cleaning",
+      "output": "So the hand thing needs a right click gesture, a two finger tap. Oh and the minaara landing page waitlist should ask for a name.",
+      "ms": 2,
+      "events": [
+        {
+          "type": "corrected",
+          "heard": "minara",
+          "meant": "minaara",
+          "word": 19
+        },
+        {
+          "type": "removed",
+          "kind": "filler",
+          "text": "um",
+          "word": 4
+        },
+        {
+          "type": "removed",
+          "kind": "filler",
+          "text": "like",
+          "word": 10
+        },
+        {
+          "type": "removed",
+          "kind": "filler",
+          "text": "uh",
+          "word": 17
+        }
+      ]
+    },
+    {
+      "type": "stage",
+      "stage": "splitting",
+      "output": [
+        "So the hand thing needs a right click gesture, a two finger tap.",
+        "The minaara landing page waitlist should ask for a name."
+      ],
+      "ms": 2,
+      "events": [
+        {
+          "type": "sentence",
+          "index": 0,
+          "text": "So the hand thing needs a right click gesture, a two finger tap.",
+          "repo": "Aabid-A/airmouse"
+        },
+        {
+          "type": "sentence",
+          "index": 1,
+          "text": "The minaara landing page waitlist should ask for a name.",
+          "repo": "Aabid-A/minaara-landingpage"
+        },
+        {
+          "type": "cut",
+          "before": 1,
+          "reason": "cue",
+          "cue": "oh and"
+        },
+        {
+          "type": "segment",
+          "index": 0,
+          "text": "So the hand thing needs a right click gesture, a two finger tap."
+        },
+        {
+          "type": "segment",
+          "index": 1,
+          "text": "The minaara landing page waitlist should ask for a name."
+        }
+      ]
+    },
+    {
+      "type": "stage",
+      "stage": "repo-matching",
+      "output": [
+        {
+          "segment": 0,
+          "top": [
+            {
+              "repo": "Aabid-A/airmouse",
+              "score": 0.98,
+              "evidence": [
+                {
+                  "kind": "nickname",
+                  "heard": "the hand thing",
+                  "matched": "the hand thing",
+                  "weight": 0.95
+                },
+                {
+                  "kind": "seed",
+                  "heard": "hand",
+                  "matched": "hand",
+                  "weight": 0.35
+                },
+                {
+                  "kind": "seed",
+                  "heard": "gesture",
+                  "matched": "gesture",
+                  "weight": 0.35
+                }
+              ]
+            },
+            {
+              "repo": "Aabid-A/Aabid_Anas_CV",
+              "score": 0,
+              "evidence": []
+            },
+            {
+              "repo": "Aabid-A/code-factory",
+              "score": 0,
+              "evidence": []
+            }
+          ],
+          "repo": "Aabid-A/airmouse",
+          "status": "clear"
+        },
+        {
+          "segment": 1,
+          "top": [
+            {
+              "repo": "Aabid-A/minaara-landingpage",
+              "score": 0.99,
+              "evidence": [
+                {
+                  "kind": "name",
+                  "heard": "minaara landing page",
+                  "matched": "minaara-landingpage",
+                  "weight": 0.95
+                },
+                {
+                  "kind": "seed",
+                  "heard": "minaara",
+                  "matched": "minaara",
+                  "weight": 0.22
+                },
+                {
+                  "kind": "seed",
+                  "heard": "landing page",
+                  "matched": "landingpage",
+                  "weight": 0.65
+                },
+                {
+                  "kind": "seed",
+                  "heard": "landing",
+                  "matched": "landing",
+                  "weight": 0.35
+                }
+              ]
+            },
+            {
+              "repo": "Aabid-A/minaara-phoneapp",
+              "score": 0.22,
+              "evidence": [
+                {
+                  "kind": "seed",
+                  "heard": "minaara",
+                  "matched": "minaara",
+                  "weight": 0.22
+                }
+              ]
+            },
+            {
+              "repo": "Aabid-A/minaara-webapp",
+              "score": 0.22,
+              "evidence": [
+                {
+                  "kind": "seed",
+                  "heard": "minaara",
+                  "matched": "minaara",
+                  "weight": 0.22
+                }
+              ]
+            }
+          ],
+          "repo": "Aabid-A/minaara-landingpage",
+          "status": "clear"
+        }
+      ],
+      "ms": 2,
+      "events": [
+        {
+          "type": "evidence",
+          "segment": 0,
+          "repo": "Aabid-A/airmouse",
+          "evidence": {
+            "kind": "nickname",
+            "heard": "the hand thing",
+            "matched": "the hand thing",
+            "weight": 0.95
+          }
+        },
+        {
+          "type": "evidence",
+          "segment": 0,
+          "repo": "Aabid-A/airmouse",
+          "evidence": {
+            "kind": "seed",
+            "heard": "hand",
+            "matched": "hand",
+            "weight": 0.35
+          }
+        },
+        {
+          "type": "evidence",
+          "segment": 0,
+          "repo": "Aabid-A/airmouse",
+          "evidence": {
+            "kind": "seed",
+            "heard": "gesture",
+            "matched": "gesture",
+            "weight": 0.35
+          }
+        },
+        {
+          "type": "scored",
+          "segment": 0,
+          "top": [
+            {
+              "repo": "Aabid-A/airmouse",
+              "score": 0.98
+            },
+            {
+              "repo": "Aabid-A/Aabid_Anas_CV",
+              "score": 0
+            },
+            {
+              "repo": "Aabid-A/code-factory",
+              "score": 0
+            }
+          ]
+        },
+        {
+          "type": "picked",
+          "segment": 0,
+          "repo": "Aabid-A/airmouse"
+        },
+        {
+          "type": "evidence",
+          "segment": 1,
+          "repo": "Aabid-A/minaara-landingpage",
+          "evidence": {
+            "kind": "name",
+            "heard": "minaara landing page",
+            "matched": "minaara-landingpage",
+            "weight": 0.95
+          }
+        },
+        {
+          "type": "evidence",
+          "segment": 1,
+          "repo": "Aabid-A/minaara-landingpage",
+          "evidence": {
+            "kind": "seed",
+            "heard": "minaara",
+            "matched": "minaara",
+            "weight": 0.22
+          }
+        },
+        {
+          "type": "evidence",
+          "segment": 1,
+          "repo": "Aabid-A/minaara-landingpage",
+          "evidence": {
+            "kind": "seed",
+            "heard": "landing page",
+            "matched": "landingpage",
+            "weight": 0.65
+          }
+        },
+        {
+          "type": "evidence",
+          "segment": 1,
+          "repo": "Aabid-A/minaara-landingpage",
+          "evidence": {
+            "kind": "seed",
+            "heard": "landing",
+            "matched": "landing",
+            "weight": 0.35
+          }
+        },
+        {
+          "type": "evidence",
+          "segment": 1,
+          "repo": "Aabid-A/minaara-phoneapp",
+          "evidence": {
+            "kind": "seed",
+            "heard": "minaara",
+            "matched": "minaara",
+            "weight": 0.22
+          }
+        },
+        {
+          "type": "evidence",
+          "segment": 1,
+          "repo": "Aabid-A/minaara-webapp",
+          "evidence": {
+            "kind": "seed",
+            "heard": "minaara",
+            "matched": "minaara",
+            "weight": 0.22
+          }
+        },
+        {
+          "type": "scored",
+          "segment": 1,
+          "top": [
+            {
+              "repo": "Aabid-A/minaara-landingpage",
+              "score": 0.99
+            },
+            {
+              "repo": "Aabid-A/minaara-phoneapp",
+              "score": 0.22
+            },
+            {
+              "repo": "Aabid-A/minaara-webapp",
+              "score": 0.22
+            }
+          ]
+        },
+        {
+          "type": "picked",
+          "segment": 1,
+          "repo": "Aabid-A/minaara-landingpage"
+        }
+      ]
+    },
+    {
+      "type": "stage",
+      "stage": "issue-matching",
+      "output": [
+        {
+          "segment": 0,
+          "searched": ["Aabid-A/airmouse"],
+          "issue": {
+            "repo": "Aabid-A/airmouse",
+            "number": 15,
+            "title": "Right-click with a Gesture"
+          },
+          "reason": "title",
+          "top": [
+            {
+              "number": 15,
+              "title": "Right-click with a Gesture",
+              "repo": "Aabid-A/airmouse",
+              "score": 1,
+              "shared": ["click", "gesture"]
+            },
+            {
+              "number": 10,
+              "title": "Click and drag with a Pinch",
+              "repo": "Aabid-A/airmouse",
+              "score": 0.33,
+              "shared": ["click"]
+            },
+            {
+              "number": 1,
+              "title": "Spec: airmouse v1 – cursor control by hand in the air",
+              "repo": "Aabid-A/airmouse",
+              "score": 0.2,
+              "shared": ["hand"]
+            }
+          ]
+        },
+        {
+          "segment": 1,
+          "searched": ["Aabid-A/minaara-landingpage"],
+          "issue": null,
+          "reason": null,
+          "top": []
+        }
+      ],
+      "ms": 2,
+      "events": [
+        {
+          "type": "compared",
+          "segment": 0,
+          "repo": "Aabid-A/airmouse",
+          "number": 15,
+          "score": 1,
+          "shared": ["click", "gesture"]
+        },
+        {
+          "type": "compared",
+          "segment": 0,
+          "repo": "Aabid-A/airmouse",
+          "number": 10,
+          "score": 0.33,
+          "shared": ["click"]
+        },
+        {
+          "type": "compared",
+          "segment": 0,
+          "repo": "Aabid-A/airmouse",
+          "number": 1,
+          "score": 0.2,
+          "shared": ["hand"]
+        },
+        {
+          "type": "matched",
+          "segment": 0,
+          "repo": "Aabid-A/airmouse",
+          "number": 15,
+          "reason": "title"
+        },
+        {
+          "type": "none",
+          "segment": 1
+        }
+      ]
+    },
+    {
+      "type": "drafting",
+      "ms": 2400,
+      "drafts": [
+        {
+          "repo": "Aabid-A/airmouse",
+          "target": {
+            "type": "new"
+          },
+          "title": "So the hand thing needs a",
+          "problem": "",
+          "wanted": "",
+          "limits": "",
+          "segmentIds": [0],
+          "unsure": []
+        },
+        {
+          "repo": "Aabid-A/minaara-landingpage",
+          "target": {
+            "type": "new"
+          },
+          "title": "The minaara landing page waitlist should",
+          "problem": "",
+          "wanted": "",
+          "limits": "",
+          "segmentIds": [1],
+          "unsure": []
+        }
+      ],
+      "tokens": {
+        "input": 900,
+        "output": 240
+      }
+    }
+  ],
+  "close": [
+    {
+      "type": "transcription",
+      "audioId": "a1",
+      "text": "Um so herdr, uh, I keep losing which pane has the lead agent. And airmouse, the scroll, the scroll should have momentum like a trackpad.",
+      "ms": 1900
+    },
+    {
+      "type": "stage",
+      "stage": "cleaning",
+      "output": "So herdr, I keep losing which pane has the lead agent. And airmouse, the scroll should have momentum like a trackpad.",
+      "ms": 2,
+      "events": [
+        {
+          "type": "removed",
+          "kind": "filler",
+          "text": "Um",
+          "word": 0
+        },
+        {
+          "type": "removed",
+          "kind": "filler",
+          "text": "uh",
+          "word": 3
+        },
+        {
+          "type": "removed",
+          "kind": "repeat",
+          "text": "the scroll",
+          "word": 15
+        }
+      ]
+    },
+    {
+      "type": "stage",
+      "stage": "splitting",
+      "output": [
+        "So herdr, I keep losing which pane has the lead agent.",
+        "And airmouse, the scroll should have momentum like a trackpad."
+      ],
+      "ms": 2,
+      "events": [
+        {
+          "type": "sentence",
+          "index": 0,
+          "text": "So herdr, I keep losing which pane has the lead agent.",
+          "repo": null
+        },
+        {
+          "type": "sentence",
+          "index": 1,
+          "text": "And airmouse, the scroll should have momentum like a trackpad.",
+          "repo": "Aabid-A/airmouse"
+        },
+        {
+          "type": "cut",
+          "before": 1,
+          "reason": "repo",
+          "from": "Aabid-A/herdr-config",
+          "to": "Aabid-A/airmouse"
+        },
+        {
+          "type": "segment",
+          "index": 0,
+          "text": "So herdr, I keep losing which pane has the lead agent."
+        },
+        {
+          "type": "segment",
+          "index": 1,
+          "text": "And airmouse, the scroll should have momentum like a trackpad."
+        }
+      ]
+    },
+    {
+      "type": "stage",
+      "stage": "repo-matching",
+      "output": [
+        {
+          "segment": 0,
+          "top": [
+            {
+              "repo": "Aabid-A/herdr-config",
+              "score": 0.33,
+              "evidence": [
+                {
+                  "kind": "seed",
+                  "heard": "herdr",
+                  "matched": "herdr",
+                  "weight": 0.33
+                }
+              ]
+            },
+            {
+              "repo": "Aabid-A/herdr-sandbox",
+              "score": 0.33,
+              "evidence": [
+                {
+                  "kind": "seed",
+                  "heard": "herdr",
+                  "matched": "herdr",
+                  "weight": 0.33
+                }
+              ]
+            },
+            {
+              "repo": "Aabid-A/Aabid_Anas_CV",
+              "score": 0,
+              "evidence": []
+            }
+          ],
+          "repo": null,
+          "status": "close"
+        },
+        {
+          "segment": 1,
+          "top": [
+            {
+              "repo": "Aabid-A/airmouse",
+              "score": 0.97,
+              "evidence": [
+                {
+                  "kind": "name",
+                  "heard": "airmouse",
+                  "matched": "airmouse",
+                  "weight": 0.95
+                },
+                {
+                  "kind": "seed",
+                  "heard": "scroll",
+                  "matched": "scroll",
+                  "weight": 0.35
+                }
+              ]
+            },
+            {
+              "repo": "Aabid-A/Aabid_Anas_CV",
+              "score": 0,
+              "evidence": []
+            },
+            {
+              "repo": "Aabid-A/code-factory",
+              "score": 0,
+              "evidence": []
+            }
+          ],
+          "repo": "Aabid-A/airmouse",
+          "status": "clear"
+        }
+      ],
+      "ms": 2,
+      "events": [
+        {
+          "type": "evidence",
+          "segment": 0,
+          "repo": "Aabid-A/herdr-config",
+          "evidence": {
+            "kind": "seed",
+            "heard": "herdr",
+            "matched": "herdr",
+            "weight": 0.33
+          }
+        },
+        {
+          "type": "evidence",
+          "segment": 0,
+          "repo": "Aabid-A/herdr-sandbox",
+          "evidence": {
+            "kind": "seed",
+            "heard": "herdr",
+            "matched": "herdr",
+            "weight": 0.33
+          }
+        },
+        {
+          "type": "scored",
+          "segment": 0,
+          "top": [
+            {
+              "repo": "Aabid-A/herdr-config",
+              "score": 0.33
+            },
+            {
+              "repo": "Aabid-A/herdr-sandbox",
+              "score": 0.33
+            },
+            {
+              "repo": "Aabid-A/Aabid_Anas_CV",
+              "score": 0
+            }
+          ]
+        },
+        {
+          "type": "close",
+          "segment": 0,
+          "repos": ["Aabid-A/herdr-config", "Aabid-A/herdr-sandbox"]
+        },
+        {
+          "type": "evidence",
+          "segment": 1,
+          "repo": "Aabid-A/airmouse",
+          "evidence": {
+            "kind": "name",
+            "heard": "airmouse",
+            "matched": "airmouse",
+            "weight": 0.95
+          }
+        },
+        {
+          "type": "evidence",
+          "segment": 1,
+          "repo": "Aabid-A/airmouse",
+          "evidence": {
+            "kind": "seed",
+            "heard": "scroll",
+            "matched": "scroll",
+            "weight": 0.35
+          }
+        },
+        {
+          "type": "scored",
+          "segment": 1,
+          "top": [
+            {
+              "repo": "Aabid-A/airmouse",
+              "score": 0.97
+            },
+            {
+              "repo": "Aabid-A/Aabid_Anas_CV",
+              "score": 0
+            },
+            {
+              "repo": "Aabid-A/code-factory",
+              "score": 0
+            }
+          ]
+        },
+        {
+          "type": "picked",
+          "segment": 1,
+          "repo": "Aabid-A/airmouse"
+        }
+      ]
+    },
+    {
+      "type": "stage",
+      "stage": "issue-matching",
+      "output": [
+        {
+          "segment": 0,
+          "searched": ["Aabid-A/herdr-config", "Aabid-A/herdr-sandbox"],
+          "issue": null,
+          "reason": null,
+          "top": []
+        },
+        {
+          "segment": 1,
+          "searched": ["Aabid-A/airmouse"],
+          "issue": null,
+          "reason": null,
+          "top": [
+            {
+              "number": 48,
+              "title": "Proposal: grab-scroll with a thumb-to-middle-finger pinch",
+              "repo": "Aabid-A/airmouse",
+              "score": 0.17,
+              "shared": ["scroll"]
+            },
+            {
+              "number": 47,
+              "title": "Range: tracking struggles when I move away from the camera (investigation and proposal)",
+              "repo": "Aabid-A/airmouse",
+              "score": 0,
+              "shared": []
+            },
+            {
+              "number": 44,
+              "title": "Proposal: swipe Gestures for macOS Spaces and Mission Control",
+              "repo": "Aabid-A/airmouse",
+              "score": 0,
+              "shared": []
+            }
+          ]
+        }
+      ],
+      "ms": 2,
+      "events": [
+        {
+          "type": "none",
+          "segment": 0
+        },
+        {
+          "type": "compared",
+          "segment": 1,
+          "repo": "Aabid-A/airmouse",
+          "number": 48,
+          "score": 0.17,
+          "shared": ["scroll"]
+        },
+        {
+          "type": "compared",
+          "segment": 1,
+          "repo": "Aabid-A/airmouse",
+          "number": 47,
+          "score": 0,
+          "shared": []
+        },
+        {
+          "type": "compared",
+          "segment": 1,
+          "repo": "Aabid-A/airmouse",
+          "number": 44,
+          "score": 0,
+          "shared": []
+        },
+        {
+          "type": "none",
+          "segment": 1
+        }
+      ]
+    },
+    {
+      "type": "drafting",
+      "ms": 2400,
+      "drafts": [
+        {
+          "repo": null,
+          "target": {
+            "type": "new"
+          },
+          "title": "So herdr, I keep losing which",
+          "problem": "",
+          "wanted": "",
+          "limits": "",
+          "segmentIds": [0],
+          "unsure": [
+            "Aabid-A/herdr-config",
+            "Aabid-A/herdr-sandbox",
+            "Aabid-A/Aabid_Anas_CV"
+          ]
+        },
+        {
+          "repo": "Aabid-A/airmouse",
+          "target": {
+            "type": "new"
+          },
+          "title": "And airmouse, the scroll should have",
+          "problem": "",
+          "wanted": "",
+          "limits": "",
+          "segmentIds": [1],
+          "unsure": []
+        }
+      ],
+      "tokens": {
+        "input": 900,
+        "output": 240
+      }
+    }
+  ]
+}

@@ -67,69 +67,6 @@ export function StatsLine({ stats }: { stats: Stats }) {
   );
 }
 
-export type StageRow = { name: string; ms: number; output: string };
-
-export const STAGES = [
-  "transcription",
-  "cleaning",
-  "splitting",
-  "repo matching",
-  "issue matching",
-  "drafting",
-  "speech",
-];
-
-export function StagePanel({
-  open,
-  onToggle,
-  rows,
-  current,
-}: {
-  open: boolean;
-  onToggle: () => void;
-  rows: StageRow[];
-  current: string | null;
-}) {
-  return (
-    <aside className="ms-rail" data-open={open}>
-      <button
-        type="button"
-        className="label ms-rail-toggle"
-        aria-expanded={open}
-        aria-controls="stage-panel"
-        onClick={onToggle}
-      >
-        Stages {open ? "‹" : "›"}
-        {current && <span className="ms-rail-current"> · {current}</span>}
-      </button>
-      {open && (
-        <div id="stage-panel" className="ms-rail-body">
-          {rows.length === 0 ? (
-            <p className="ms-muted">
-              Your first ramble&apos;s stages show up here.
-            </p>
-          ) : (
-            <ol className="ms-stage-list">
-              {STAGES.map((stage) => {
-                const row = rows.find((r) => r.name === stage);
-                return (
-                  <li key={stage}>
-                    <p className="label">
-                      {stage}
-                      {row && ` · ${Math.round(row.ms)} ms`}
-                    </p>
-                    <p className="ms-stage-output">{row ? row.output : "—"}</p>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </div>
-      )}
-    </aside>
-  );
-}
-
 const PARTS = [
   ["needs-you", "Needs you"],
   ["in-flight", "In flight"],
