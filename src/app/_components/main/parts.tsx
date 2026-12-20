@@ -1,7 +1,5 @@
 // The small pieces around the voice visual: repo strip, stats line, stage
 // panel, the update list and the drafts under review.
-import type { CSSProperties } from "react";
-
 import type { Item, Ramble, Repo, Update } from "./api";
 
 const shortName = (repo: string) => repo.split("/").pop() ?? repo;
@@ -9,9 +7,8 @@ const shortName = (repo: string) => repo.split("/").pop() ?? repo;
 /** Siblings arriving together are staggered; from the sixth on they arrive at once. */
 const MAX_STAGGER = 6;
 
-/** The stagger slot of the n-th sibling to arrive (main.css, .ms-arrive). */
-const order = (n: number) =>
-  ({ "--order": Math.min(n, MAX_STAGGER) }) as CSSProperties;
+/** The stagger slot of the n-th sibling to arrive, as main.css's .ms-arrive reads it. */
+const staggerSlot = (n: number) => Math.min(n, MAX_STAGGER);
 
 /** Others shown by name after the focused repos; the rest are a count. */
 const OTHERS_SHOWN = 4;
@@ -142,7 +139,7 @@ export function UpdateList({
                 <li
                   key={item.sentence}
                   className="ms-item ms-arrive"
-                  style={order(update.items.indexOf(item))}
+                  data-order={staggerSlot(update.items.indexOf(item))}
                   aria-current={item === playing ? "true" : undefined}
                 >
                   {"url" in item ? (
@@ -198,7 +195,11 @@ export function DraftsPanel({
       >
         {pending === 0 ? "Filed" : "Ready to file"}
       </h2>
-      <p key={ramble.say} className="ms-quote ms-arrive" style={order(1)}>
+      <p
+        key={ramble.say}
+        className="ms-quote ms-arrive"
+        data-order={staggerSlot(1)}
+      >
         “{ramble.say}”
       </p>
       {capped && (
@@ -208,7 +209,11 @@ export function DraftsPanel({
       )}
       <ol className="ms-drafts">
         {ramble.drafts.map((d, i) => (
-          <li key={keys[i]} className="ms-draft ms-arrive" style={order(i + 2)}>
+          <li
+            key={keys[i]}
+            className="ms-draft ms-arrive"
+            data-order={staggerSlot(i + 2)}
+          >
             <div className="label ms-draft-meta">
               <span>
                 {i + 1} ·{" "}
@@ -257,7 +262,7 @@ export function DraftsPanel({
       {pending > 0 && (
         <div
           className="ms-file ms-arrive"
-          style={order(ramble.drafts.length + 2)}
+          data-order={staggerSlot(ramble.drafts.length + 2)}
         >
           <button
             type="button"

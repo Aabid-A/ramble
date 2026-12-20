@@ -614,6 +614,13 @@ const arrival = (page: Page, selector: string) =>
         ms: parseFloat(css.animationDuration) * 1000,
         sharedEasing: css.animationTimingFunction === easeOut,
         risePx: parseFloat(root.getPropertyValue("--rise")),
+        travels: el
+          .getAnimations()
+          .some((a) =>
+            (a.effect as KeyframeEffect)
+              .getKeyframes()
+              .some((k) => k.translate || k.transform),
+          ),
       };
     });
 
@@ -684,10 +691,11 @@ test("state changes fade and rise in; the drift idles behind and holds while hid
       current: el.getAttribute("aria-current") === "true",
       color: getComputedStyle(el).color,
       fades: getComputedStyle(el).transitionProperty.includes("color"),
+      fadeMs: parseFloat(getComputedStyle(el).transitionDuration) * 1000,
     })),
   );
   expect(dims.filter((d) => d.current)).toHaveLength(1);
-  expect(dims.every((d) => d.fades)).toBe(true);
+  expect(dims.every((d) => d.fades && d.fadeMs === 300)).toBe(true);
   const bright = dims.find((d) => d.current)!.color;
   expect(dims.filter((d) => d.color === bright)).toHaveLength(1);
   await page.keyboard.press("Escape");
@@ -720,7 +728,7 @@ test("reduced motion: changes cross-fade in place and the drift is gone", async 
   const state = await arrival(page, ".ms-state");
   expect(state.name).toBe("ms-appear"); // opacity only: nothing travels
   expect(state.ms).toBeGreaterThan(0);
-  expect(state.risePx).toBe(0);
+  expect(state.travels).toBe(false);
 });
 
 test("drafts kept from last time arrive one after another", async ({
@@ -745,4 +753,23 @@ test("drafts kept from last time arrive one after another", async ({
   expect(cards.map((c) => c.name)).toEqual(["ms-arrive", "ms-arrive"]);
   expect(cards[1]!.delay).toBeGreaterThan(cards[0]!.delay);
   expect((await arrival(page, ".ms-review-title")).name).toBe("ms-arrive");
+});
+
+test("Pause motion: new content arrives at once and the drift stops", async ({
+  page,
+}) => {
+  const f: Fakes = { spoken: [], writes: [], heard: [], rambleStream: [] };
+  await fake(page, f);
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
+  await page.getByRole("button", { name: "Pause motion" }).click();
+
+  await page.keyboard.press("Space");
+  await expect(page.locator(".ms-state")).toHaveText("Listening");
+  // a frozen arrival would leave the line at opacity 0
+  await expect(page.locator(".ms-state")).toHaveCSS("opacity", "1");
+  await expect(page.locator(".ms-mote").first()).toHaveCSS(
+    "animation-play-state",
+    "paused",
+  );
 });
