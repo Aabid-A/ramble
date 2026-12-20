@@ -47,7 +47,7 @@ const PEAK_FALL_DB_S = 4;
 
 const db = (rms: number) => 20 * Math.log10(rms);
 
-export type Meter = {
+type Meter = {
   /** Feeds the latest RMS, `dt` seconds after the last; returns the level 0..1. */
   next(rms: number, dt: number): number;
 };
@@ -104,7 +104,7 @@ export function analyserLevel(
 /** After this long with no voice since listening started, the screen asks to check the mic. */
 export const HINT_AFTER_MS = 2000;
 /** A level at or above this counts as a voice arriving. */
-export const VOICED = 0.2;
+const VOICED = 0.2;
 
 export type Hint = { quietMs: number; heard: boolean };
 

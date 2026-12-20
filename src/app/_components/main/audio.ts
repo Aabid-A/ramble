@@ -173,7 +173,7 @@ export function releaseMicrophone(): void {
  */
 export async function startRecording(
   onSilence: () => void,
-  onHint: (show: boolean) => void = () => {},
+  onHint: (show: boolean) => void,
 ): Promise<Recording> {
   const stream = await microphone();
   const recorder = new MediaRecorder(stream);
