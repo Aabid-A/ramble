@@ -1,7 +1,7 @@
 // A ramble end to end: transcription, cleaning, splitting, matching and
 // drafting in order, each stage reported as it finishes; then the read-back and
 // the owner's answers. Writes to GitHub only through `lib/filing`.
-import { parseCommand } from "@/lib/commands";
+import { parseCommand, splitDraftsCommand } from "@/lib/commands";
 import { resolveRepo } from "@/lib/commands/repo-names";
 import {
   maxDrafts,
@@ -95,6 +95,8 @@ export type RambleEvent =
       tokens: { input: number; output: number };
     }
   | { type: "say"; say: string; ramble: Ramble }
+  /** The ramble was a drafts command: it ran, and nothing was drafted. */
+  | { type: "command"; say: string; ramble: Ramble | null }
   | { type: "error"; message: string; audioId?: string };
 
 const shortName = (repo: string) => repo.split("/").pop() ?? repo;
@@ -197,8 +199,27 @@ export async function* runRamble(
     ms: transcriptionMs,
   };
 
+  // A ramble that is a drafts command runs it; one that starts with a command
+  // drafts only the words after it.
+  const { command, rest } = splitDraftsCommand(transcription.text);
+  if (command) {
+    if (rest === "") {
+      const waiting = await currentRamble(deps);
+      const pending = waiting?.drafts.some((d) => d.status === "pending");
+      const done = pending
+        ? await answerRamble(transcription.text, deps)
+        : { say: NO_DRAFTS, ramble: waiting };
+      await deps.transcriber.discard(transcription.audioId);
+      yield { type: "command", ...done };
+      return;
+    }
+  }
+
   yield* stagesThenDrafts(
-    { audioId: transcription.audioId, text: transcription.text },
+    {
+      audioId: transcription.audioId,
+      text: command && (await hasDrafts(deps)) ? rest : transcription.text,
+    },
     deps,
     { watched, vocabulary, issues: await issues },
     {
@@ -206,6 +227,13 @@ export async function* runRamble(
       transcription: { text: transcription.text, ms: transcriptionMs },
     },
   );
+}
+
+const NO_DRAFTS = "There are no drafts to file.";
+
+async function hasDrafts(deps: Deps): Promise<boolean> {
+  const waiting = await currentRamble(deps);
+  return !!waiting?.drafts.some((d) => d.status === "pending");
 }
 
 /**
@@ -555,7 +583,11 @@ export async function answerRamble(
     const ref = parseRepoRef(r.fullName);
     return ref ? [ref] : [];
   });
-  const cmd = parseCommand(text, { repos, nicknames: {}, duringUpdate: true });
+  const spoken = splitDraftsCommand(text);
+  const cmd =
+    spoken.command && spoken.rest === ""
+      ? spoken.command
+      : parseCommand(text, { repos, nicknames: {}, duringUpdate: true });
   switch (cmd.kind) {
     case "yes":
     case "file-all":

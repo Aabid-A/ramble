@@ -196,3 +196,63 @@ function matchNickname(heard: string, repo: RepoOf): Command | null {
     ? { kind: "nickname", repo: found, nickname: clean(nickname) }
     : null;
 }
+
+export type DraftsCommand =
+  { kind: "file-all" } | Extract<Command, { kind: "file" | "drop" | "redo" }>;
+
+/** "file them", "file the drafts", and what whisper makes of them ("file the draw"). */
+const FILE_ALL =
+  /^(?:file|fire|find)\s+(?:them(?:\s+all)?|(?:all\s+)?(?:the\s+)?(?:drafts?|draw(?:s|ing|ings)?|drafted|drafting))$/i;
+const BARE_REDO = new RegExp(`^redo(?:\\s+(?:number\\s+)?(${NUMH}))?$`, "i");
+
+/** The drafts command a whole piece of speech is, or null. Cheap: no repos needed. */
+function draftsCommand(words: string): DraftsCommand | null {
+  const heard = words
+    .trim()
+    .replace(/[’]/g, "'")
+    .replace(/[.!?,;:\s]+$/, "")
+    .replace(/\s+/g, " ");
+  if (FILE_ALL.test(heard)) return { kind: "file-all" };
+  const redo = BARE_REDO.exec(heard);
+  if (redo) {
+    return {
+      kind: "redo",
+      number: redo[1] ? toNumber(redo[1].toLowerCase()) : null,
+      words: "",
+    };
+  }
+  const command = matchCommand(heard, () => null);
+  if (command?.kind === "file-all") return { kind: "file-all" };
+  return command &&
+    (command.kind === "file" ||
+      command.kind === "drop" ||
+      command.kind === "redo")
+    ? command
+    : null;
+}
+
+/**
+ * A ramble said while drafts wait may be a drafts command, or a command and
+ * then more. `rest` is what is left to draft: empty when the whole ramble is
+ * the command, the words after it when it leads, the whole text when it isn't
+ * one. The command is the longest leading clause that is one.
+ */
+export function splitDraftsCommand(text: string): {
+  command: DraftsCommand | null;
+  rest: string;
+} {
+  const whole = draftsCommand(text);
+  if (whole) return { command: whole, rest: "" };
+  const boundary = /[,.;]\s*|\s+and\s+/gi;
+  let best: { command: DraftsCommand; rest: string } | null = null;
+  for (const m of text.matchAll(boundary)) {
+    const command = draftsCommand(text.slice(0, m.index));
+    const rest = clean(
+      text
+        .slice(m.index + m[0].length)
+        .replace(/^(?:and\s+)?(?:also\s*,?\s*)?/i, ""),
+    );
+    if (command && rest) best = { command, rest };
+  }
+  return best ?? { command: null, rest: text };
+}

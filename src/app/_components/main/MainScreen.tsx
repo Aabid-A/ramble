@@ -475,6 +475,13 @@ export function MainScreen() {
       } else if (event.type === "drafting") {
         const tokens = event.tokens.input + event.tokens.output;
         setStats((s) => ({ ...s, tokens }));
+      } else if (event.type === "command") {
+        // A drafts command said as a ramble: it ran; nothing was drafted.
+        setRamble(event.ramble);
+        if (event.say.trim().endsWith("?")) {
+          return ask(event.say, { kind: "ramble-answer" });
+        }
+        return sayThenIdle(event.say);
       } else if (event.type === "say") {
         setStats((s) => ({ ...s, toDraftsMs: performance.now() - started }));
         if (event.ramble.phase === "failed") {
