@@ -24,13 +24,19 @@ import {
 import {
   DraftsPanel,
   RepoStrip,
-  StagePanel,
   StatsLine,
   UpdateList,
-  type StageRow,
   type Stats,
 } from "./parts";
+import { StagePanel } from "../stage-panel/StagePanel";
+import {
+  emptyStages,
+  stagesWith,
+  type StagesState,
+} from "../stage-panel/stages";
+import { useHologram } from "../voice-visual/useHologram";
 import { VoiceVisual } from "../voice-visual/VoiceVisual";
+import type { RambleEvent } from "./api";
 
 type Phase = "idle" | "listening" | "working" | "speaking";
 
@@ -56,12 +62,9 @@ const spoken = (text: string) => text.replace(/\[[^\]]*\]/g, "").trim();
 const NEXT_LABEL: Record<string, string> = {
   cleaning: "Splitting",
   splitting: "Matching repos",
-  "repo-matching": "Matching repos",
+  "repo-matching": "Matching issues",
   "issue-matching": "Drafting",
 };
-
-const summary = (output: unknown) =>
-  typeof output === "string" ? output : JSON.stringify(output);
 
 export function MainScreen() {
   const [phase, setPhaseState] = useState<Phase>("idle");
@@ -76,7 +79,8 @@ export function MainScreen() {
   const [showUpdate, setShowUpdate] = useState(false);
   const [sent, setSent] = useState<Set<string>>(new Set());
   const [ramble, setRambleState] = useState<Ramble | null>(null);
-  const [rows, setRows] = useState<StageRow[]>([]);
+  const [stages, setStages] = useState<StagesState>(emptyStages);
+  const hologram = useHologram();
   const [panelOpen, setPanelOpen] = useState(false);
   const [stats, setStats] = useState<Stats>({
     catchUpMs: null,
@@ -346,12 +350,48 @@ export function MainScreen() {
 
   // A ramble
 
-  const runRamble = async (audio: Blob) => {
-    const started = performance.now();
+  const runRamble = (audio: Blob) => {
     const abort = new AbortController();
-    setRows([]);
+    return showStages(api.ramble(audio, abort.signal), abort);
+  };
+
+  /** A word edited in the stage panel: saved, then the stages run again from cleaning. */
+  const editWord = (heard: string, meant: string) => {
+    const { audioId, transcription } = stages;
+    if (!audioId || transcription === null || phaseRef.current !== "idle")
+      return;
+    remember();
+    speaker().stop();
+    answer.current = null;
+    setError(null);
+    setPhase("working");
+    const abort = new AbortController();
+    void showStages(
+      api.rerun({ audioId, transcription, heard, meant }, abort.signal),
+      abort,
+    ).catch(fail);
+  };
+
+  /**
+   * Follows one ramble's stages as they stream in: the stage panel and the
+   * hologram take every event, and nothing here waits on the hologram, so the
+   * drafts and read-back come the moment drafting returns.
+   */
+  const showStages = async (
+    events: AsyncGenerator<RambleEvent>,
+    abort: AbortController,
+  ) => {
+    const started = performance.now();
+    setStages(emptyStages);
+    hologram.reset();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches)
+      setPanelOpen(true); // no hologram: the stage panel shows the stages
     setLabel("Transcribing");
-    for await (const event of api.ramble(audio, abort.signal)) {
+    for await (const event of events) {
+      if (event.type !== "transcription" || spoken(event.text) !== "") {
+        setStages((s) => stagesWith(s, event));
+        hologram.push(event);
+      }
       if (event.type === "error") {
         setError(event.message);
         return idle();
@@ -362,25 +402,11 @@ export function MainScreen() {
           void api.discardAudio(event.audioId);
           return sayThenIdle(NOT_CAUGHT);
         }
-        setRows([{ name: "transcription", ms: event.ms, output: event.text }]);
-        setLabel("Splitting");
+        setLabel("Cleaning");
       } else if (event.type === "stage") {
-        const name = event.stage.replace("-", " ");
-        setRows((r) => [
-          ...r,
-          { name, ms: event.ms, output: summary(event.output) },
-        ]);
         setLabel(NEXT_LABEL[event.stage] ?? "Drafting");
       } else if (event.type === "drafting") {
         const tokens = event.tokens.input + event.tokens.output;
-        setRows((r) => [
-          ...r,
-          {
-            name: "drafting",
-            ms: event.ms,
-            output: `${event.drafts.length} drafts · ${tokens} tokens`,
-          },
-        ]);
         setStats((s) => ({ ...s, tokens }));
       } else if (event.type === "say") {
         setStats((s) => ({ ...s, toDraftsMs: performance.now() - started }));
@@ -574,14 +600,17 @@ export function MainScreen() {
         <StagePanel
           open={panelOpen}
           onToggle={() => setPanelOpen((o) => !o)}
-          rows={rows}
+          stages={stages}
           current={stageNow}
+          busy={phase !== "idle"}
+          onEditWord={editWord}
         />
 
         <main className="ms-main">
           <VoiceVisual
             state={phase === "working" ? "thinking" : phase}
             onToggle={() => keys.current?.talk()}
+            hologram={hologram.holo}
           />
 
           <div className="ms-controls">

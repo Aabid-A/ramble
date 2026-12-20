@@ -192,10 +192,77 @@ export async function* runRamble(
     ms: transcriptionMs,
   };
 
+  yield* stagesThenDrafts(
+    { audioId: transcription.audioId, text: transcription.text },
+    deps,
+    { watched, vocabulary, issues: await issues },
+    {
+      audio,
+      transcription: { text: transcription.text, ms: transcriptionMs },
+    },
+  );
+}
+
+/**
+ * The owner edited a word in the stage panel: saves heard → meant to the
+ * vocabulary, then runs the stages again from cleaning on the same
+ * transcription, so cleaning applies (and reports) the correction.
+ */
+export async function* rerunRamble(
+  edit: {
+    audioId: string;
+    transcription: string;
+    heard: string;
+    meant: string;
+  },
+  deps: Deps,
+): AsyncGenerator<RambleEvent> {
+  const heard = edit.heard.trim().toLowerCase();
+  const meant = edit.meant.trim();
+  if (heard !== "" && meant !== "" && heard !== meant.toLowerCase()) {
+    await deps.store.updateVocabulary((v) => ({
+      ...v,
+      corrections: { ...v.corrections, [heard]: meant },
+    }));
+  }
+  const vocabulary = await deps.store.readVocabulary();
+  const watched = await deps.watched();
+  const issues = await deps
+    .openIssues(watched.map((r) => r.fullName))
+    .catch(() => ({}));
+  yield {
+    type: "transcription",
+    audioId: edit.audioId,
+    text: edit.transcription,
+    ms: 0,
+  };
+  yield* stagesThenDrafts(
+    { audioId: edit.audioId, text: edit.transcription },
+    deps,
+    { watched, vocabulary, issues },
+  );
+}
+
+async function* stagesThenDrafts(
+  transcription: { audioId: string; text: string },
+  deps: Deps,
+  {
+    watched,
+    vocabulary,
+    issues,
+  }: {
+    watched: WatchedForRamble[];
+    vocabulary: StageInputs["vocabulary"];
+    issues: OpenIssues;
+  },
+  /** Kept in the history; a re-run from the stage panel adds no new record. */
+  trace?: { audio: Uint8Array } & Pick<NewRecord, "transcription">,
+): AsyncGenerator<RambleEvent> {
+  const clock = deps.clock ?? (() => performance.now());
   const inputs: StageInputs = {
     candidates: watched,
     vocabulary,
-    openIssues: await issues,
+    openIssues: issues,
   };
   const stages = runCodeStages(transcription.text, inputs, clock);
   for (const result of Object.values(stages)) {
@@ -228,15 +295,19 @@ export async function* runRamble(
     phase: "failed",
     say: "",
   };
-  yield* draftRamble(ramble, deps, watched, {
-    audio,
-    transcription: { text: transcription.text, ms: transcriptionMs },
-    stages: Object.values(stages).map((r) => ({
-      stage: r.stage,
-      output: r.output,
-      ms: r.ms,
-    })),
-  });
+  yield* draftRamble(
+    ramble,
+    deps,
+    watched,
+    trace && {
+      ...trace,
+      stages: Object.values(stages).map((r) => ({
+        stage: r.stage,
+        output: r.output,
+        ms: r.ms,
+      })),
+    },
+  );
 }
 
 async function* draftRamble(

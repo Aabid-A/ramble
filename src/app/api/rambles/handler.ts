@@ -1,11 +1,15 @@
 // One ramble over HTTP. POST with audio streams one JSON line per stage as it
 // finishes, then the read-back. POST JSON {text} answers the open question or
-// read-back. GET returns the ramble kept since the last visit.
+// read-back. POST JSON {rerun: {audioId, transcription, heard, meant}} saves a
+// word edited in the stage panel and streams the stages again from cleaning.
+// GET returns the ramble kept since the last visit.
 import {
   answerRamble,
   currentRamble,
+  rerunRamble,
   runRamble,
   type Deps,
+  type RambleEvent,
 } from "@/lib/rambles";
 import { maxAudioBytes } from "@/lib/transcription";
 
@@ -23,6 +27,8 @@ export async function handleRambles(
   }
   if (request.headers.get("content-type")?.startsWith("application/json")) {
     const body: unknown = await request.json().catch(() => null);
+    const rerun = editOf(body);
+    if (rerun) return streamed(rerunRamble(rerun, deps));
     const text =
       typeof body === "object" && body !== null && "text" in body
         ? (body as { text: unknown }).text
@@ -39,11 +45,29 @@ export async function handleRambles(
       { status: 400 },
     );
   }
+  return streamed(runRamble(audio, deps));
+}
+
+/** The word edit in a {rerun} body, or null when the body isn't one. */
+function editOf(body: unknown) {
+  if (typeof body !== "object" || body === null || !("rerun" in body))
+    return null;
+  const r = (body as { rerun: unknown }).rerun as Record<string, unknown>;
+  const fields = ["audioId", "transcription", "heard", "meant"] as const;
+  if (!r || fields.some((f) => typeof r[f] !== "string")) return null;
+  const [audioId, transcription, heard, meant] = fields.map(
+    (f) => r[f] as string,
+  );
+  return { audioId, transcription, heard, meant };
+}
+
+/** One JSON line per event, sent as each arrives. */
+function streamed(events: AsyncGenerator<RambleEvent>): Response {
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       try {
-        for await (const event of runRamble(audio, deps)) {
+        for await (const event of events) {
           controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
         }
       } catch (error) {

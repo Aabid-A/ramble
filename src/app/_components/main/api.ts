@@ -62,6 +62,21 @@ const post = (url: string, body: unknown) =>
     body: JSON.stringify(body),
   });
 
+async function* lines(sent: Promise<Response>): AsyncGenerator<RambleEvent> {
+  const response = await sent;
+  if (!response.ok || !response.body) await json(response);
+  const reader = response.body!.pipeThrough(new TextDecoderStream());
+  let rest = "";
+  for await (const chunk of reader as unknown as AsyncIterable<string>) {
+    rest += chunk;
+    const parts = rest.split("\n");
+    rest = parts.pop() ?? "";
+    for (const line of parts) {
+      if (line.trim()) yield JSON.parse(line) as RambleEvent;
+    }
+  }
+}
+
 export const api = {
   repos: async () =>
     (await json<{ repos: Repo[] }>(await fetch("/api/repos?refresh=1"))).repos,
@@ -80,24 +95,27 @@ export const api = {
     ).ramble,
 
   /** Streams the ramble's stages, one event per line, as each finishes. */
-  async *ramble(audio: Blob, signal: AbortSignal): AsyncGenerator<RambleEvent> {
-    const response = await fetch("/api/rambles", {
-      method: "POST",
-      body: audio,
-      signal,
-    });
-    if (!response.ok || !response.body) await json(response);
-    const reader = response.body!.pipeThrough(new TextDecoderStream());
-    let rest = "";
-    for await (const chunk of reader as unknown as AsyncIterable<string>) {
-      rest += chunk;
-      const lines = rest.split("\n");
-      rest = lines.pop() ?? "";
-      for (const line of lines) {
-        if (line.trim()) yield JSON.parse(line) as RambleEvent;
-      }
-    }
-  },
+  ramble: (audio: Blob, signal: AbortSignal) =>
+    lines(fetch("/api/rambles", { method: "POST", body: audio, signal })),
+
+  /** Saves a word edited in the stage panel and streams the stages again from cleaning. */
+  rerun: (
+    edit: {
+      audioId: string;
+      transcription: string;
+      heard: string;
+      meant: string;
+    },
+    signal: AbortSignal,
+  ) =>
+    lines(
+      fetch("/api/rambles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rerun: edit }),
+        signal,
+      }),
+    ),
 
   answerRamble: async (text: string) =>
     json<{ say: string; ramble: Ramble | null }>(

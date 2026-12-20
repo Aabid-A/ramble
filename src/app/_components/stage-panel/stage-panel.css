@@ -1,0 +1,81 @@
+/* The stage panel's rows: the stage name and its numbers on one line, then what went
+   in and what came out, in mono like the rest of the metadata. Values from tokens.css. */
+.sp-list {
+  display: grid;
+  gap: var(--space-4);
+  padding: 0;
+  list-style: none;
+}
+.sp-stage {
+  display: grid;
+  gap: var(--space-2);
+  padding-bottom: var(--space-4);
+  border-bottom: var(--hairline) solid var(--line);
+}
+.sp-stage[data-done="false"] .sp-head {
+  color: var(--ink-muted);
+}
+.sp-head {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-weight: var(--weight-body);
+}
+.sp-meta {
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.sp-io {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-3);
+}
+.sp-io dt {
+  color: var(--ink-muted);
+}
+.sp-text {
+  max-height: calc(var(--space-24) * 1.5);
+  overflow-y: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: var(--leading-body);
+  color: var(--ink-muted);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.sp-fixed {
+  grid-column: 1 / -1;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--accent);
+}
+.sp-word {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: var(--hairline) dotted var(--line);
+  margin-inline-end: 0.5ch;
+  background: none;
+  font: inherit;
+  color: inherit;
+  cursor: text;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+.sp-word:hover,
+.sp-word[aria-pressed="true"] {
+  color: var(--ink);
+}
+.sp-edit {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.sp-edit input {
+  min-height: var(--target);
+  padding: 0 var(--space-3);
+  border: var(--hairline) solid var(--line);
+  background: var(--surface);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
