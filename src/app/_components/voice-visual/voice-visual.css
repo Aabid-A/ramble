@@ -4,8 +4,10 @@
 .vv-wrap {
   position: relative;
   place-self: center;
+  /* The canvas is 1.12 times this wide (6% room each side for the swell, below), so on a
+     narrow screen the visual gives up that much width and the canvas stays in the column. */
   width: min(
-    100%,
+    100% / 1.12,
     520px
   ); /* ui-lint-ignore: the still is 520px wide; the Orbit direction sizes the ring by it */
 }
