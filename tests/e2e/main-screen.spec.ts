@@ -636,11 +636,11 @@ const arrival = (page: Page, selector: string) =>
             a.effect instanceof KeyframeEffect
               ? a.effect.getKeyframes().map((k) => {
                   const y = String(k.translate ?? "").split(" ")[1] ?? "";
-                  const probe = document.createElement("i");
-                  probe.style.translate = `0 ${y || "0"}`;
-                  document.body.append(probe);
-                  const px = getComputedStyle(probe).translate.split(" ")[1];
-                  probe.remove();
+                  const yProbe = document.createElement("i");
+                  yProbe.style.translate = `0 ${y || "0"}`;
+                  document.body.append(yProbe);
+                  const px = getComputedStyle(yProbe).translate.split(" ")[1];
+                  yProbe.remove();
                   return Math.abs(parseFloat(px ?? "0"));
                 })
               : [],
@@ -870,7 +870,9 @@ test("Redo from the keyboard: the redone card arrives and focus comes back to it
       page.getByRole("button", { name: /Stop listening/ }),
     ).toBeVisible();
     // the tone has reached the microphone, well above "barely heard"
-    await expect.poll(loudest).toBeGreaterThan(0.05);
+    await expect
+      .poll(loudest, { message: "the microphone never heard the tone" })
+      .toBeGreaterThan(0.05);
     await page.keyboard.press("Space"); // done talking
 
     await expect(
@@ -908,7 +910,9 @@ test("Drop from the keyboard: focus doesn't land on the next draft's Drop", asyn
     page.getByRole("heading", { name: "Ready to file" }),
   ).toBeVisible();
 
-  const count = page.locator(".ms-review > .label");
+  const count = page
+    .getByRole("region", { name: "Ready to file" })
+    .getByText(/^\d+ drafts?$/);
   await expect(count).toHaveText("2 drafts");
   await count.evaluate((el) => el.setAttribute("data-before", ""));
 
