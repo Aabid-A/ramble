@@ -82,7 +82,7 @@ const WAITING_ANSWER = "Say yes, no, drop or redo";
 /** Shown when Ramble couldn't ask the server whether live text can run. */
 const LIVE_UNCHECKED: LiveOff = {
   message:
-    "Live text is off: Ramble couldn't check for its model. Reload to try again.",
+    "Live text is off: Ramble couldn't check for its model. It checks again on the next tap.",
   command: null,
 };
 
@@ -252,21 +252,28 @@ export function MainScreen() {
     setLabel(next.kind === "ramble-answer" ? WAITING_ANSWER : "Listening");
     setLive(null);
     setPhase("listening");
-    const started = startRecording(
-      () => void finishListening(),
-      setCantHear,
-      liveOffNow.current
-        ? undefined // the stage panel already says why: listening works as before
-        : {
-            onWords: (words) => {
-              setLive(words);
-              if (words.words.length > 0) setCantHear(false); // words came, so it hears
+    const started = (async () => {
+      // the owner may have installed the model since: a stat on this Mac, a few ms
+      if (liveOffNow.current) await checkLiveText();
+      return startRecording(
+        () => void finishListening(),
+        setCantHear,
+        liveOffNow.current
+          ? undefined // the stage panel already says why: listening works as before
+          : {
+              onWords: (words) => {
+                setLive(words);
+                if (words.words.length > 0) setCantHear(false); // words came, so it hears
+              },
+              onMiss: (error) =>
+                console.warn(
+                  "A live text pass failed; the next one runs",
+                  error,
+                ),
+              onStop: liveTextStopped,
             },
-            onMiss: (error) =>
-              console.warn("A live text pass failed; the next one runs", error),
-            onStop: liveTextStopped,
-          },
-    );
+      );
+    })();
     recording.current = started;
     try {
       await started;
@@ -285,7 +292,7 @@ export function MainScreen() {
       liveOffNow.current = off;
       setLiveOff(off);
     };
-    api.liveOff().then(show, (error: unknown) => {
+    return api.liveOff().then(show, (error: unknown) => {
       console.warn("Ramble couldn't check whether live text can run", error);
       show(LIVE_UNCHECKED);
     });
@@ -294,8 +301,11 @@ export function MainScreen() {
   /** Listening goes on without live text; the stage panel says why. */
   const liveTextStopped = (why: LiveTextStop) => {
     if (why.reason === "slow") return; // only this recording; the final pass still runs
-    console.warn("Live text stopped: its model is missing", why.error);
-    checkLiveText();
+    console.warn(
+      "Live text stopped: its model is missing or unreadable",
+      why.error,
+    );
+    void checkLiveText();
   };
 
   const finishListening = async () => {
@@ -705,7 +715,7 @@ export function MainScreen() {
       () => {},
     );
     // the stage panel says why live text is off before the first tap, too
-    checkLiveText();
+    void checkLiveText();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
   }, []);
 

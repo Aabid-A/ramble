@@ -209,11 +209,7 @@ async function fake(page: Page, f: Fakes) {
       if (f.liveDelayMs)
         await new Promise((done) => setTimeout(done, f.liveDelayMs));
       if (f.live === "missing")
-        return json(
-          r,
-          { error: "live-off", message: LIVE_OFF.message },
-          503,
-        );
+        return json(r, { error: "live-off", message: LIVE_OFF.message }, 503);
       return json(r, { text: f.live?.[Math.min(n, f.live.length) - 1] ?? "" });
     }
     return json(r, { audioId: "a2", text: f.heard.shift() ?? "" });
@@ -624,7 +620,7 @@ test("live text: the transcription replaces the live words when listening stops"
   }
 });
 
-test("live text model missing: listening works, the stage panel names the command", async ({
+test("live text model missing: listening works, the stage panel names the command, the next tap checks again", async ({
   playwright,
   baseURL,
 }, testInfo) => {
@@ -650,13 +646,18 @@ test("live text model missing: listening works, the stage panel names the comman
     const now = () => page.evaluate(() => performance.now());
     const from = await now();
     await expect.poll(now).toBeGreaterThan(from + 2200);
+    expect(f.livePasses ?? 0).toBe(0); // the page knew from the open: no pass is sent
+    await expect(off).toHaveText(`${LIVE_OFF.message} ${LIVE_OFF.command}`);
+
+    // the owner runs the command; the next listen (here, for the answer to the
+    // read-back) checks again, with no reload
+    f.live = ["drop the"];
     await page.keyboard.press("Space");
     await expect(
       page.getByRole("heading", { name: "Ready to file" }),
     ).toBeVisible();
-
-    expect(f.livePasses ?? 0).toBe(0); // the page knew from the open: no pass is sent
-    await expect(off).toHaveText(`${LIVE_OFF.message} ${LIVE_OFF.command}`);
+    await expect(page.getByText("drop the", { exact: true })).toBeVisible();
+    await expect(off).toHaveCount(0);
   } finally {
     await browser.close();
   }
