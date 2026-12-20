@@ -269,9 +269,9 @@ export function releaseMicrophone(): void {
   void was?.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
 }
 
-/** The one failed live pass no later pass gets past: the small model is missing. */
-const liveModelMissing = (error: unknown) =>
-  error instanceof ApiError && error.code === "no-live-model";
+/** The one failed live pass no later pass gets past: the small model is missing or unreadable. */
+const liveModelOff = (error: unknown) =>
+  error instanceof ApiError && error.code === "live-off";
 
 /**
  * Starts listening to the owner's ramble. `onSilence` ends a forgotten tap; `onHint` says
@@ -297,7 +297,7 @@ export async function startRecording(
     live &&
     startLiveText({
       ...live,
-      stopsOn: liveModelMissing,
+      stopsOn: liveModelOff,
       pass: () =>
         chunks.length === 0
           ? Promise.resolve(null)

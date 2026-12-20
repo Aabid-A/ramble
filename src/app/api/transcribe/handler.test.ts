@@ -85,7 +85,7 @@ describe("handleTranscribe", () => {
     const missing: Transcriber = {
       ...ok,
       transcribeSoFar: async () => {
-        throw new TranscriptionError("no-live-model", noLiveModel.message);
+        throw new TranscriptionError("live-off", noLiveModel.message);
       },
     };
     const response = await handleTranscribe(
@@ -98,7 +98,7 @@ describe("handleTranscribe", () => {
     );
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({
-      error: "no-live-model",
+      error: "live-off",
       message: noLiveModel.message,
     });
   });

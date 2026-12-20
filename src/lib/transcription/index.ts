@@ -22,7 +22,7 @@ export type TranscriptionErrorCode =
   | "unknown-audio"
   | "convert-failed"
   | "whisper-failed"
-  | "no-live-model"
+  | "live-off" // the small model is missing or can't be read
   | "live-busy";
 
 const whisperMissing =
@@ -206,7 +206,7 @@ export type Transcriber = {
   discard(audioId: string): Promise<void>;
   /**
    * Live text: transcribes the audio so far with the small, fast model and keeps
-   * nothing. Throws `no-live-model` when that model isn't installed.
+   * nothing. Throws `live-off` when that model is missing or can't be read.
    */
   transcribeSoFar(
     audio: Uint8Array,
@@ -291,7 +291,7 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
     } catch (cause) {
       if (!pass.live) throw fail("not-installed", missingModelMessage, cause);
       const off = await liveOff();
-      throw fail("no-live-model", (off ?? noLiveModel).message, cause);
+      throw fail("live-off", (off ?? noLiveModel).message, cause);
     }
 
     const base = join(work, "out");
@@ -382,8 +382,7 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
     },
     async transcribeSoFar(audio, vocabulary) {
       const off = await liveOff();
-      if (off !== null)
-        throw new TranscriptionError("no-live-model", off.message);
+      if (off !== null) throw new TranscriptionError("live-off", off.message);
       if (livePass) {
         throw new TranscriptionError(
           "live-busy",

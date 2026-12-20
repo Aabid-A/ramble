@@ -16,7 +16,7 @@ const statusOf: Record<TranscriptionErrorCode, number> = {
   "no-audio": 400,
   "unknown-audio": 404,
   "live-busy": 429, // the page tries again on its next beat
-  "no-live-model": 503,
+  "live-off": 503,
   "not-installed": 500,
   "convert-failed": 500,
   "whisper-failed": 500,

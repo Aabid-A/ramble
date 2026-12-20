@@ -225,7 +225,7 @@ describe("live text", () => {
     await expect(
       transcriber.transcribeSoFar(new Uint8Array([1]), vocabulary),
     ).rejects.toMatchObject({
-      code: "no-live-model",
+      code: "live-off",
       message: noLiveModel.message,
     });
     expect(calls).toEqual([]); // nothing runs: listening goes on as before
@@ -280,11 +280,13 @@ describe("live text", () => {
     const off = createTranscriber({
       liveModelPath: join(dir, "file", "live.bin"),
     });
-    expect(await off.liveOff()).toEqual({
-      message:
-        "Live text is off: Ramble can't read ~/.ramble/models/ggml-base.en-q5_1.bin (ENOTDIR).",
-      command: null,
-    });
+    const message =
+      "Live text is off: Ramble can't read ~/.ramble/models/ggml-base.en-q5_1.bin (ENOTDIR).";
+    expect(await off.liveOff()).toEqual({ message, command: null });
+    // a live pass stops live text the same way, under the same code as a missing model
+    await expect(
+      off.transcribeSoFar(new Uint8Array([1]), vocabulary),
+    ).rejects.toMatchObject({ code: "live-off", message });
   });
 
   it("never says the audio is kept after a failed live pass: it isn't", async () => {

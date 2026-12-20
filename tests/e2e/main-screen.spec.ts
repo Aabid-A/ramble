@@ -211,7 +211,7 @@ async function fake(page: Page, f: Fakes) {
       if (f.live === "missing")
         return json(
           r,
-          { error: "no-live-model", message: LIVE_OFF.message },
+          { error: "live-off", message: LIVE_OFF.message },
           503,
         );
       return json(r, { text: f.live?.[Math.min(n, f.live.length) - 1] ?? "" });

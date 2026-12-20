@@ -5,8 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readLevel, type Level } from "../voice-visual/level";
 
-import type { LiveWords } from "@/lib/transcription/partial";
+import type { LiveTextStop, LiveWords } from "@/lib/transcription/partial";
 
+import { ApiError } from "./api";
 import { createSpeaker, startRecording } from "./audio";
 
 /** The microphone's RMS at a time in ms since the recording started. */
@@ -247,6 +248,54 @@ describe("live text's slow pass", () => {
     await vi.advanceTimersByTimeAsync(5000);
     await recording.stop();
     expect(urls.filter((u) => u.includes("live=1"))).toEqual([]);
+  });
+});
+
+describe("which failed live pass stops live text", () => {
+  /** Every live pass answers with this status and error code, as the route does. */
+  async function failWith(status: number, error: string) {
+    let passes = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url === "/api/transcribe?live=1") passes++;
+        return Promise.resolve({
+          ok: false,
+          status,
+          json: () => Promise.resolve({ error, message: "no" }),
+        });
+      }),
+    );
+    const stops: LiveTextStop[] = [];
+    const misses: unknown[] = [];
+    const recording = await startRecording(
+      () => {},
+      () => {},
+      {
+        onWords: () => {},
+        onMiss: (e) => misses.push(e),
+        onStop: (why) => stops.push(why),
+      },
+    );
+    FakeRecorder.last!.ondataavailable!({ data: new Blob(["a"]) });
+    await vi.advanceTimersByTimeAsync(3500);
+    await recording.stop();
+    return { passes, stops, misses };
+  }
+
+  it("stops on the route's 503 live-off: the model is missing or unreadable", async () => {
+    const { passes, stops, misses } = await failWith(503, "live-off");
+    expect(passes).toBe(1);
+    expect(stops).toEqual([{ reason: "failed", error: expect.any(ApiError) }]);
+    expect(stops[0]).toMatchObject({ error: { code: "live-off" } });
+    expect(misses).toEqual([]);
+  });
+
+  it("tries again after the route's 429 live-busy", async () => {
+    const { passes, stops, misses } = await failWith(429, "live-busy");
+    expect(passes).toBe(3);
+    expect(stops).toEqual([]);
+    expect(misses).toHaveLength(3);
   });
 });
 
