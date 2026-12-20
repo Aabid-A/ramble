@@ -7,6 +7,7 @@ import {
   TranscriptionError,
   buildPrompt,
   createTranscriber,
+  missingModelMessage,
   parseWords,
   type Run,
 } from ".";
@@ -124,21 +125,29 @@ describe("transcriber", () => {
     expect(error).toBeInstanceOf(TranscriptionError);
     expect((error as TranscriptionError).code).toBe("not-installed");
     expect((error as TranscriptionError).message).toBe(
-      "whisper.cpp isn't installed. Run `brew install whisper-cpp`, then reload. Your audio is kept.",
+      "whisper.cpp isn't installed. Run `brew install whisper.cpp`, then reload. Your audio is kept.",
     );
     expect(await readdir(audioDir)).toHaveLength(1);
   });
 
-  it("answers a missing model with the same message", async () => {
+  it("answers a missing model with its own message and keeps the audio", async () => {
     const dir = await mkdtemp(join(tmpdir(), "ramble-test-"));
+    const audioDir = join(dir, "audio");
     const transcriber = createTranscriber({
       run: async () => undefined,
-      audioDir: join(dir, "audio"),
+      audioDir,
       modelPath: join(dir, "absent.bin"),
     });
-    await expect(
-      transcriber.transcribeNew(new Uint8Array([1]), vocabulary),
-    ).rejects.toMatchObject({ code: "not-installed" });
+    const error = await transcriber
+      .transcribeNew(new Uint8Array([1]), vocabulary)
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(TranscriptionError);
+    expect((error as TranscriptionError).code).toBe("not-installed");
+    expect((error as TranscriptionError).message).toBe(missingModelMessage);
+    expect(missingModelMessage).toContain("ggml-large-v3-turbo-q5_0.bin");
+    expect(missingModelMessage).toContain("~/.ramble/models/");
+    expect(missingModelMessage).toContain("then reload");
+    expect(await readdir(audioDir)).toHaveLength(1);
   });
 
   it("rejects empty audio and ids that are not ours", async () => {
