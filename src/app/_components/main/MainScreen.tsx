@@ -22,6 +22,7 @@ import {
   type Recording,
   type Speaker,
 } from "./audio";
+import { Drift } from "./Drift";
 import {
   DraftsPanel,
   RepoStrip,
@@ -709,7 +710,9 @@ export function MainScreen() {
       <header className="ms-header">
         <h1 className="label ms-brand">Ramble</h1>
         <p className="label ms-count" aria-live="polite">
-          {countLine}
+          <span key={countLine} className="ms-arrive">
+            {countLine}
+          </span>
         </p>
         <p className="label ms-keys" aria-hidden="true">
           Space talk · U update · Esc stop
@@ -735,12 +738,18 @@ export function MainScreen() {
 
           <div className="ms-controls">
             <p className="ms-display" role="status">
-              {label && <span className="label ms-state">{label}</span>}
+              {label && (
+                <span key={label} className="label ms-state ms-arrive">
+                  {label}
+                </span>
+              )}
               {listening && (
                 <span className="ms-hint">{cantHear ? CANT_HEAR : ""}</span>
               )}
               {display && !listening && phase !== "working" && (
-                <span className="ms-said">{display}</span>
+                <span key={display} className="ms-said ms-arrive">
+                  {display}
+                </span>
               )}
             </p>
             {error && (
@@ -803,6 +812,7 @@ export function MainScreen() {
         />
         <StatsLine stats={stats} />
       </footer>
+      <Drift />
     </div>
   );
 }

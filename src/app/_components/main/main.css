@@ -6,6 +6,72 @@
   display: grid;
   grid-template-rows: auto 1fr auto;
   min-height: 100dvh;
+  isolation: isolate; /* the drift sits behind everything here, over the page ground */
+}
+
+/* State changes: the status line, the spoken caption, the count line, the draft cards and
+   the update lines fade and rise in by --rise over --duration-change, on the one arriving
+   curve. Siblings that arrive together are --stagger apart (--order, at most 6). Nothing
+   comes from off-screen and nothing overshoots. Reduced motion: a cross-fade in place. */
+@keyframes ms-arrive {
+  from {
+    opacity: 0;
+    translate: 0 var(--rise);
+  }
+}
+@keyframes ms-appear {
+  from {
+    opacity: 0;
+  }
+}
+.ms-arrive {
+  animation: ms-arrive var(--duration-change) var(--ease-out) both;
+  animation-delay: calc(var(--stagger) * var(--order, 0));
+}
+
+/* The drift: a few dust motes behind the main screen, under 10% opacity, in the voice
+   visual's two colours. The one ambient loop (data-motion="ambient"); it holds still while
+   the tab is hidden and when motion is paused, and is not shown under reduced motion. */
+@keyframes ms-mote {
+  to {
+    translate: var(--mote-to);
+  }
+}
+.ms-drift {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.ms-mote {
+  position: absolute;
+  width: calc(var(--space-1) * var(--mote-size));
+  height: calc(var(--space-1) * var(--mote-size));
+  border-radius: var(--radius-full);
+  background: var(--ink);
+  opacity: 0.06;
+  animation: ms-mote calc(var(--duration-drift) * var(--mote-pass))
+    var(--ease-in-out)
+    calc(var(--duration-drift) * var(--mote-pass) * var(--mote-start) * -1)
+    infinite alternate;
+}
+.ms-mote-warm {
+  background: var(--accent);
+  opacity: 0.09;
+}
+.ms-drift[data-held] .ms-mote {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ms-arrive {
+    animation-name: ms-appear;
+    animation-duration: var(--duration-fade);
+  }
+  .ms-drift {
+    display: none;
+  }
 }
 
 .ms-header,
@@ -184,6 +250,11 @@
   padding-inline-start: var(--space-3);
   border-inline-start: var(--hairline) solid transparent;
   color: var(--ink-muted);
+  /* only the line being spoken is bright; a finished line dims back, as a fade (kept under
+     reduced motion) */
+  transition:
+    color var(--duration-fade) var(--ease-out),
+    border-color var(--duration-fade) var(--ease-out);
 }
 .ms-item a {
   text-decoration: none;

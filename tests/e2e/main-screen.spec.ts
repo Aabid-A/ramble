@@ -594,3 +594,155 @@ test("focus change gathers the update again and the count follows", async ({
     "Since 07:40 yesterday: 2 need you.",
   );
 });
+
+/** The running CSS animation on the element, as the page reports it. */
+const arrival = (page: Page, selector: string) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((el) => {
+      const css = getComputedStyle(el);
+      const root = getComputedStyle(document.documentElement);
+      // the token, resolved the way the browser writes a curve
+      const probe = document.createElement("i");
+      probe.style.animationTimingFunction = "var(--ease-out)";
+      document.body.append(probe);
+      const easeOut = getComputedStyle(probe).animationTimingFunction;
+      probe.remove();
+      return {
+        name: css.animationName,
+        ms: parseFloat(css.animationDuration) * 1000,
+        sharedEasing: css.animationTimingFunction === easeOut,
+        risePx: parseFloat(root.getPropertyValue("--rise")),
+      };
+    });
+
+test("state changes fade and rise in; the drift idles behind and holds while hidden", async ({
+  page,
+}) => {
+  const f: Fakes = {
+    spoken: [],
+    writes: [],
+    heard: [],
+    rambleStream: [],
+    hold: ITEM,
+  };
+  await fake(page, f);
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
+
+  // The drift: a few faint motes, one declared ambient region, looping slowly.
+  const drift = page.locator('.ms-drift[data-motion="ambient"]');
+  await expect(drift).toHaveAttribute("aria-hidden", "true");
+  const motes = await drift.locator(".ms-mote").evaluateAll((els) =>
+    els.map((el) => {
+      const css = getComputedStyle(el);
+      return {
+        opacity: parseFloat(css.opacity),
+        loops: css.animationIterationCount,
+        ms: parseFloat(css.animationDuration) * 1000,
+        state: css.animationPlayState,
+      };
+    }),
+  );
+  expect(motes.length).toBeGreaterThanOrEqual(3);
+  expect(motes.length).toBeLessThanOrEqual(10);
+  for (const m of motes) {
+    expect(m.opacity).toBeLessThan(0.1);
+    expect(m.loops).toBe("infinite");
+    expect(m.ms).toBeGreaterThanOrEqual(20_000);
+    expect(m.state).toBe("running");
+  }
+
+  // A hidden tab holds the motes still; back in view, they go on.
+  const setHidden = (hidden: boolean) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        get: () => hidden,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  const playState = () =>
+    drift
+      .locator(".ms-mote")
+      .first()
+      .evaluate((el) => getComputedStyle(el).animationPlayState);
+  await setHidden(true);
+  await expect.poll(playState).toBe("paused");
+  await setHidden(false);
+  await expect.poll(playState).toBe("running");
+
+  // The update: its lines arrive, and only the one being spoken is bright.
+  await page.keyboard.press("u");
+  const playing = page.locator('li[aria-current="true"]');
+  await expect(playing).toContainText("radar: PR 14");
+  expect((await arrival(page, ".ms-item")).name).toBe("ms-arrive");
+  expect((await arrival(page, ".ms-said")).name).toBe("ms-arrive");
+  const dims = await page.locator(".ms-item").evaluateAll((els) =>
+    els.map((el) => ({
+      current: el.getAttribute("aria-current") === "true",
+      color: getComputedStyle(el).color,
+      fades: getComputedStyle(el).transitionProperty.includes("color"),
+    })),
+  );
+  expect(dims.filter((d) => d.current)).toHaveLength(1);
+  expect(dims.every((d) => d.fades)).toBe(true);
+  const bright = dims.find((d) => d.current)!.color;
+  expect(dims.filter((d) => d.color === bright)).toHaveLength(1);
+  await page.keyboard.press("Escape");
+
+  // The status line rises in on each change, on the shared curve.
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("status")).toContainText("Listening");
+  const state = await arrival(page, ".ms-state");
+  expect(state.name).toBe("ms-arrive");
+  expect(state.ms).toBeGreaterThanOrEqual(300);
+  expect(state.ms).toBeLessThanOrEqual(500);
+  expect(state.sharedEasing).toBe(true);
+  expect(state.risePx).toBeGreaterThanOrEqual(8);
+  expect(state.risePx).toBeLessThanOrEqual(12);
+  await page.keyboard.press("Escape");
+});
+
+test("reduced motion: changes cross-fade in place and the drift is gone", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const f: Fakes = { spoken: [], writes: [], heard: [], rambleStream: [] };
+  await fake(page, f);
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
+  await expect(page.locator(".ms-drift")).toBeHidden();
+
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("status")).toContainText("Listening");
+  const state = await arrival(page, ".ms-state");
+  expect(state.name).toBe("ms-appear"); // opacity only: nothing travels
+  expect(state.ms).toBeGreaterThan(0);
+  expect(state.risePx).toBe(0);
+});
+
+test("drafts kept from last time arrive one after another", async ({
+  page,
+}) => {
+  const f: Fakes = { spoken: [], writes: [], heard: [], rambleStream: [] };
+  await fake(page, f);
+  await page.route("**/api/rambles", (r) => r.fulfill({ json: { ramble } }));
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Ready to file" }),
+  ).toBeVisible();
+  const cards = await page.locator(".ms-draft").evaluateAll((els) =>
+    els.map((el) => {
+      const css = getComputedStyle(el);
+      return {
+        name: css.animationName,
+        delay: parseFloat(css.animationDelay),
+      };
+    }),
+  );
+  expect(cards.map((c) => c.name)).toEqual(["ms-arrive", "ms-arrive"]);
+  expect(cards[1]!.delay).toBeGreaterThan(cards[0]!.delay);
+  expect((await arrival(page, ".ms-review-title")).name).toBe("ms-arrive");
+});

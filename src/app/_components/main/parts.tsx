@@ -1,8 +1,17 @@
 // The small pieces around the voice visual: repo strip, stats line, stage
 // panel, the update list and the drafts under review.
+import type { CSSProperties } from "react";
+
 import type { Item, Ramble, Repo, Update } from "./api";
 
 const shortName = (repo: string) => repo.split("/").pop() ?? repo;
+
+/** Siblings arriving together are staggered; from the sixth on they arrive at once. */
+const MAX_STAGGER = 6;
+
+/** The stagger slot of the n-th sibling to arrive (main.css, .ms-arrive). */
+const order = (n: number) =>
+  ({ "--order": Math.min(n, MAX_STAGGER) }) as CSSProperties;
 
 /** Others shown by name after the focused repos; the rest are a count. */
 const OTHERS_SHOWN = 4;
@@ -132,7 +141,8 @@ export function UpdateList({
               {items.map((item) => (
                 <li
                   key={item.sentence}
-                  className="ms-item"
+                  className="ms-item ms-arrive"
+                  style={order(update.items.indexOf(item))}
                   aria-current={item === playing ? "true" : undefined}
                 >
                   {"url" in item ? (
@@ -175,15 +185,22 @@ export function DraftsPanel({
 }) {
   const pending = ramble.drafts.filter((d) => d.status === "pending").length;
   const capped = ramble.drafts.length >= 5 && ramble.segments.length > 5;
+  const keys = draftKeys(ramble);
   return (
     <section className="ms-panel ms-review" aria-labelledby="review-title">
-      <p className="label">
+      <p className="label ms-arrive">
         {ramble.drafts.length} {ramble.drafts.length === 1 ? "draft" : "drafts"}
       </p>
-      <h2 id="review-title" className="ms-review-title">
+      <h2
+        id="review-title"
+        key={pending === 0 ? "filed" : "ready"}
+        className="ms-review-title ms-arrive"
+      >
         {pending === 0 ? "Filed" : "Ready to file"}
       </h2>
-      <p className="ms-quote">“{ramble.say}”</p>
+      <p key={ramble.say} className="ms-quote ms-arrive" style={order(1)}>
+        “{ramble.say}”
+      </p>
       {capped && (
         <p className="ms-muted">
           I kept 5 drafts. Say the rest again after filing.
@@ -191,7 +208,7 @@ export function DraftsPanel({
       )}
       <ol className="ms-drafts">
         {ramble.drafts.map((d, i) => (
-          <li key={i} className="ms-draft">
+          <li key={keys[i]} className="ms-draft ms-arrive" style={order(i + 2)}>
             <div className="label ms-draft-meta">
               <span>
                 {i + 1} ·{" "}
@@ -238,7 +255,10 @@ export function DraftsPanel({
         ))}
       </ol>
       {pending > 0 && (
-        <div className="ms-file">
+        <div
+          className="ms-file ms-arrive"
+          style={order(ramble.drafts.length + 2)}
+        >
           <button
             type="button"
             className="ms-button ms-primary"
@@ -252,4 +272,18 @@ export function DraftsPanel({
       )}
     </section>
   );
+}
+
+/**
+ * A key per draft from what it says, so a redone draft arrives again and the
+ * rest keep their place when one is dropped. Twins are told apart by count.
+ */
+function draftKeys(ramble: Ramble): string[] {
+  const seen = new Map<string, number>();
+  return ramble.drafts.map((d) => {
+    const base = `${d.draft.repo ?? ""}|${d.draft.target.type === "new" ? "new" : d.draft.target.issue}|${d.draft.title}`;
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return n === 0 ? base : `${base}#${n}`;
+  });
 }
