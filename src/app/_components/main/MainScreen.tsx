@@ -510,6 +510,7 @@ export function MainScreen() {
     recording.current?.then((r) => r.cancel()).catch(() => {});
     recording.current = null;
     answer.current = null;
+    setInUpdate(false); // as Esc: the next Space starts a ramble, not an update answer
   };
 
   const fileDrafts = () => {
