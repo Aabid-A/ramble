@@ -9,7 +9,7 @@ import {
   pace,
   type Beat,
   type Holo,
-} from "./hologram";
+} from "./hologram-beats";
 
 export type Player = {
   /** Queues the beats for one streamed event; the first plays at once if nothing is playing. */

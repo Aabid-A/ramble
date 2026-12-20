@@ -5,7 +5,7 @@
 // from assistive tech, and reduced motion never shows it.
 import type { CSSProperties } from "react";
 
-import { litWords, type Holo, type HoloSegment } from "./hologram";
+import { litWords, type Holo, type HoloSegment } from "./hologram-beats";
 
 const short = (repo: string) => repo.split("/").pop() ?? repo;
 

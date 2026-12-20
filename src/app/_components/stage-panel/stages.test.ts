@@ -11,7 +11,7 @@ import fixtures from "@/lib/pipeline/fixtures/rambles.json";
 import { runCodeStages } from "@/lib/pipeline";
 import type { RambleEvent } from "@/lib/rambles";
 
-import { beatsFor, emptyHolo, type Holo } from "../voice-visual/hologram";
+import { beatsFor, emptyHolo, type Holo } from "../voice-visual/hologram-beats";
 import { emptyStages, stagesWith, type StagesState } from "./stages";
 
 const TRANSCRIPTS = {

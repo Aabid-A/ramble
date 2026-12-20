@@ -24,6 +24,17 @@ if [ "$mode" = full ]; then
   npm ci --no-audit --no-fund
 fi
 
+echo "== no files that differ only in case (macOS and Windows checkouts can't hold both)"
+case_clash=$(git ls-files -- src tests | tr '[:upper:]' '[:lower:]' | sort | uniq -d)
+if [ -n "$case_clash" ]; then
+  echo "files under src/ or tests/ differ only in case:"
+  git ls-files -- src tests | while IFS= read -r f; do
+    lower=$(printf '%s' "$f" | tr '[:upper:]' '[:lower:]')
+    if printf '%s\n' "$case_clash" | grep -qxF "$lower"; then echo "  $f"; fi
+  done
+  exit 1
+fi
+
 echo "== changed source and stack lint"
 python3 scripts/slop-check.py
 
