@@ -47,7 +47,7 @@ import {
 import { useHologram } from "../voice-visual/useHologram";
 import { VoiceVisual } from "../voice-visual/VoiceVisual";
 import type { RambleEvent } from "./api";
-import { expectedWords, stillOpen, type Purpose } from "./expected";
+import { answerTo, expectedWords, stillOpen, type Purpose } from "./expected";
 
 type Phase = "idle" | "listening" | "working" | "speaking";
 
@@ -579,8 +579,8 @@ export function MainScreen() {
         setStats((s) => ({ ...s, toDraftsMs: performance.now() - started }));
         if (event.ramble.phase === "failed") {
           setRamble(event.ramble.drafts.length > 0 ? event.ramble : null);
-          // the read-back may still ask which repo: keep it for the next tap
-          answer.current = { kind: "ramble-answer", question: event.say };
+          // the next tap answers the failure: "try again"
+          answer.current = answerTo(event.ramble);
           setError(event.say);
           return idle();
         }
@@ -594,9 +594,7 @@ export function MainScreen() {
 
   const onRambleAnswer = async (
     text: string,
-    asked: Extract<Purpose, { kind: "ramble-answer" }> = {
-      kind: "ramble-answer",
-    },
+    asked: Extract<Purpose, { kind: "ramble-answer" }>,
   ) => {
     answer.current = null;
     const result = await api.answerRamble(text);
@@ -690,18 +688,14 @@ export function MainScreen() {
     interrupt();
     setLabel("");
     setPhase("working");
-    const question = rambleRef.current?.say;
-    void onRambleAnswer(`drop ${n}`, {
-      kind: "ramble-answer",
-      ...(question === undefined ? {} : { question }),
-    }).catch(fail);
+    void onRambleAnswer(`drop ${n}`, answerTo(rambleRef.current)).catch(fail);
   };
 
   const redoDraft = (n: number) => {
     if (phaseRef.current === "working") return;
     remember();
     interrupt();
-    void listen({ kind: "ramble-answer", prefix: `redo ${n}:` });
+    void listen(answerTo(rambleRef.current, `redo ${n}:`));
   };
 
   useEffect(() => {

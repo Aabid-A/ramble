@@ -4,7 +4,7 @@ import { UPDATE_WORDS } from "@/lib/commands/words";
 import type { ReplyRequest } from "@/lib/replies";
 import { NUMBER_WORDS } from "@/lib/spoken-numbers";
 
-import type { Item, ReplyAction } from "./api";
+import type { Item, Ramble, ReplyAction } from "./api";
 
 /** What the next recording answers. */
 export type Purpose =
@@ -17,7 +17,11 @@ export type Purpose =
       prefix?: string;
       /** The question this answers; its repo names bias the hearing. */
       question?: string;
+      /** Drafting failed: the only answer Ramble takes is "try again". */
+      failed?: true;
     };
+
+type RambleAnswer = Extract<Purpose, { kind: "ramble-answer" }>;
 
 const DRAFT_WORDS = [
   "yes",
@@ -34,6 +38,8 @@ const DRAFT_WORDS = [
 ];
 
 const REPLY_WORDS = ["yes", "no", "send", "change"];
+
+const RETRY_WORDS = ["try", "again"];
 
 /** The name said as a whole word in the question, not inside another: "ram" isn't in "ramble". */
 function named(question: string, name: string): boolean {
@@ -57,6 +63,7 @@ export function expectedWords(
       return REPLY_WORDS;
     case "ramble-answer": {
       if (p.prefix) return [];
+      if (p.failed) return RETRY_WORDS;
       const question = (p.question ?? "").toLowerCase();
       return [...DRAFT_WORDS, ...repoNames.filter((n) => named(question, n))];
     }
@@ -66,14 +73,34 @@ export function expectedWords(
 }
 
 /**
+ * What an answer to this ramble is: an answer to its read-back, whose repo
+ * names bias the hearing, or "try again" when drafting failed. A redo's
+ * prefix makes the answer that draft's new words.
+ */
+export function answerTo(
+  ramble: Pick<Ramble, "phase" | "say"> | null,
+  prefix?: string,
+): RambleAnswer {
+  return {
+    kind: "ramble-answer",
+    ...(prefix === undefined ? {} : { prefix }),
+    ...(ramble === null
+      ? {}
+      : ramble.phase === "failed"
+        ? { failed: true as const }
+        : { question: ramble.say }),
+  };
+}
+
+/**
  * What stays open for the next tap after an answer Ramble couldn't use: the
  * same question, so its repo names still bias the hearing. A redo's prefix
  * isn't kept; the next tap answers the question.
  */
-export function stillOpen(
-  p: Extract<Purpose, { kind: "ramble-answer" }>,
-): Purpose {
-  return p.question === undefined
-    ? { kind: "ramble-answer" }
-    : { kind: "ramble-answer", question: p.question };
+export function stillOpen(p: RambleAnswer): RambleAnswer {
+  return {
+    kind: "ramble-answer",
+    ...(p.question === undefined ? {} : { question: p.question }),
+    ...(p.failed ? { failed: true as const } : {}),
+  };
 }

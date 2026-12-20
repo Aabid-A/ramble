@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { parseCommand } from "@/lib/commands/parse";
-import { ANSWER_VERBS, BARE, TARGET_VERBS } from "@/lib/commands/words";
+import {
+  ANSWER_VERBS,
+  APPROVE,
+  BARE,
+  OPTION,
+  TARGET_WORDS,
+  TELL_MORE,
+} from "@/lib/commands/words";
 import { NUMBER_WORDS } from "@/lib/spoken-numbers";
 
-import { expectedWords, stillOpen } from "./expected";
+import { answerTo, expectedWords, stillOpen } from "./expected";
 
 describe("expectedWords", () => {
   it("covers the draft commands the parser accepts", () => {
@@ -22,25 +29,35 @@ describe("expectedWords", () => {
 
   it("uses the update parser's own words for an update answer", () => {
     const words = expectedWords({ kind: "update" }, []);
-    const oneWord = Object.keys(BARE).filter((k) => !k.includes(" "));
     for (const w of [
-      ...oneWord,
+      ...Object.keys(BARE).flatMap((k) => k.split(" ")),
       ...ANSWER_VERBS,
-      ...TARGET_VERBS,
+      APPROVE,
+      OPTION,
+      ...TELL_MORE.split(" "),
+      ...TARGET_WORDS,
       ...Object.keys(NUMBER_WORDS),
     ]) {
       expect(words).toContain(w);
     }
   });
 
-  it("offers every word of the update commands the parser accepts", () => {
+  it("offers every word of these update commands, each of which the parser accepts", () => {
     const words = new Set(expectedWords({ kind: "update" }, []));
     const said = [
       "approve number three",
+      "approve item two",
       "option two on number three",
+      "option one for item four",
       "reply to number four: ok",
-      "next",
-      "repeat",
+      "revise on item one: slower",
+      "unblock: go ahead",
+      "tell me more",
+      "tell me more about number two",
+      "next item",
+      "say that again",
+      "that's enough",
+      "stop",
     ];
     for (const text of said) {
       const parsed = parseCommand(text, {
@@ -51,7 +68,6 @@ describe("expectedWords", () => {
       expect(["ramble", "unrecognised"], text).not.toContain(parsed.kind);
       const head = text.split(":")[0] ?? text;
       for (const w of head.split(/\s+/)) {
-        if (["to", "on", "number"].includes(w)) continue;
         expect(words.has(w), `${w} in "${text}"`).toBe(true);
       }
     }
@@ -91,6 +107,12 @@ describe("expectedWords", () => {
     ).toEqual([]);
   });
 
+  it('offers only "try again" when drafting failed', () => {
+    expect(
+      expectedWords({ kind: "ramble-answer", failed: true }, ["radar"]),
+    ).toEqual(["try", "again"]);
+  });
+
   it("has nothing for a ramble", () => {
     expect(expectedWords({ kind: "ramble" }, ["radar"])).toEqual([]);
   });
@@ -111,5 +133,48 @@ describe("stillOpen", () => {
     expect(stillOpen({ kind: "ramble-answer", prefix: "redo 1:" })).toEqual({
       kind: "ramble-answer",
     });
+  });
+});
+
+describe("stillOpen keeps a failed ramble's retry", () => {
+  it("still expects try again", () => {
+    const again = stillOpen({ kind: "ramble-answer", failed: true });
+    expect(expectedWords(again, [])).toEqual(["try", "again"]);
+  });
+});
+
+describe("answerTo", () => {
+  const readBack = {
+    phase: "readback" as const,
+    say: "2 drafts: 1 for radar, 1 for ramble. File them?",
+  };
+
+  it("answers the read-back, so its repos bias the hearing", () => {
+    const p = answerTo(readBack);
+    expect(p).toEqual({ kind: "ramble-answer", question: readBack.say });
+    expect(expectedWords(p, ["radar", "ramble", "atlas"])).toEqual(
+      expect.arrayContaining(["radar", "ramble"]),
+    );
+  });
+
+  it("keeps the question under a redo, for the try after it", () => {
+    const p = answerTo(readBack, "redo 1:");
+    expect(expectedWords(p, ["radar"])).toEqual([]);
+    expect(stillOpen(p)).toEqual({
+      kind: "ramble-answer",
+      question: readBack.say,
+    });
+  });
+
+  it("expects try again after drafting failed, not the failure's words", () => {
+    const p = answerTo({
+      phase: "failed",
+      say: "Drafting failed. radar is down. Say 'try again'.",
+    });
+    expect(expectedWords(p, ["radar"])).toEqual(["try", "again"]);
+  });
+
+  it("is a bare answer with no ramble", () => {
+    expect(answerTo(null)).toEqual({ kind: "ramble-answer" });
   });
 });
