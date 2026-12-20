@@ -93,6 +93,8 @@ type Fakes = {
   hold?: string;
   /** Holds the reply "prepare" request until this settles. */
   prepareGate?: Promise<void>;
+  /** A ramble answer the server can't use: Ramble says it is not understood. */
+  unheard?: string;
 };
 
 async function fake(page: Page, f: Fakes) {
@@ -121,6 +123,13 @@ async function fake(page: Page, f: Fakes) {
     if (req.headers()["content-type"]?.startsWith("application/json")) {
       const { text } = req.postDataJSON() as { text: string };
       f.writes.push({ ramble: text });
+      if (text === f.unheard)
+        return json(r, { say: `I didn't get that. ${READ_BACK}`, ramble });
+      if (text.startsWith("drop "))
+        return json(r, {
+          say: "Dropped draft 1.",
+          ramble: { ...ramble, drafts: ramble.drafts.slice(1) },
+        });
       const filed = {
         ...ramble,
         drafts: ramble.drafts.map((d, i) => ({
@@ -169,6 +178,17 @@ async function fake(page: Page, f: Fakes) {
     f.writes.push({ reply: body });
     return json(r, { say: "Sent." });
   });
+}
+
+/** Speaks a ramble and waits at the read-back for the owner's answer. */
+async function rambleToListening(page: Page) {
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("Space");
+  await expect(
+    page.getByRole("button", { name: /Stop listening/ }),
+  ).toBeVisible();
 }
 
 const stream = [
@@ -264,6 +284,62 @@ test("ramble, read-back, yes: the drafts become links", async ({ page }) => {
     page.getByText("smooth the cursor and slow the sweep").first(),
   ).toBeVisible();
   await page.screenshot({ path: ".artifacts/e2e/filed.png", fullPage: true });
+});
+
+test("Drop while Ramble waits for the answer: the draft goes, nothing filed", async ({
+  page,
+}) => {
+  const f: Fakes = {
+    spoken: [],
+    writes: [],
+    heard: [],
+    rambleStream: stream,
+  };
+  await fake(page, f);
+  await rambleToListening(page);
+  await expect(page.getByRole("status")).toContainText(
+    "Say yes, no, drop or redo",
+  );
+
+  // Drop is clicked while Ramble listens: listening stops, and the drop is sent.
+  await page.getByRole("button", { name: "Drop draft 1" }).click();
+  await expect(page.getByText("Dropped draft 1.")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Stop listening/ }),
+  ).toHaveCount(0);
+  expect(f.writes).toEqual([{ ramble: "drop 1" }]);
+  await expect(page.getByRole("link", { name: /#31/ })).toHaveCount(0);
+});
+
+test("Stop listening on an answer Ramble didn't get: said once, then idle", async ({
+  page,
+}) => {
+  const f: Fakes = {
+    spoken: [],
+    writes: [],
+    heard: ["mumble", "yes"],
+    rambleStream: stream,
+    unheard: "mumble",
+  };
+  await fake(page, f);
+  await rambleToListening(page);
+
+  await page.getByRole("button", { name: /Stop listening/ }).click();
+  await expect(page.getByText(`I didn't get that. ${READ_BACK}`)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Start a ramble/ }),
+  ).toBeVisible();
+  await expect(page.getByRole("status")).not.toContainText("Listening");
+  expect(
+    f.spoken.filter((s) => s.startsWith("I didn't get that.")),
+  ).toHaveLength(1);
+
+  // The next Space answers the same question; it is not a new ramble.
+  await page.keyboard.press("Space");
+  await expect(
+    page.getByRole("link", { name: "airmouse #31" }),
+  ).toHaveAttribute("href", "https://github.com/me/x/issues/31");
+  expect(f.writes).toEqual([{ ramble: "mumble" }, { ramble: "yes" }]);
 });
 
 test("play update, revise, yes: Sent, and the update ends", async ({
