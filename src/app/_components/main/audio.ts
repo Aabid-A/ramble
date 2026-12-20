@@ -12,6 +12,7 @@ import {
 } from "../voice-visual/level";
 
 import { ApiError } from "./api";
+import { chooseInput, cleanLabel, constraintsFor, type Input } from "./mic";
 
 /** Only ends a forgotten tap; a long ramble with pauses is fine. */
 export const SILENCE_GUARD_MS = 30_000;
@@ -147,16 +148,81 @@ function microphone(): Promise<MediaStream> {
         : ((open = null), microphone()),
     );
   }
-  const asked = navigator.mediaDevices
-    .getUserMedia({ audio: true })
-    .catch(() => {
-      throw new NoMicrophone();
-    });
+  const asked = openMicrophone().catch((e) => {
+    throw e instanceof NoMicrophone ? e : new NoMicrophone();
+  });
   open = asked;
   asked.catch(() => {
     if (open === asked) open = null;
   });
   return asked;
+}
+
+export type MicInfo = { inUse: string; inputs: Input[]; saved: string | null };
+
+let info: MicInfo | null = null;
+const listeners = new Set<(info: MicInfo | null) => void>();
+const setInfo = (next: MicInfo | null) => {
+  info = next;
+  listeners.forEach((l) => l(next));
+};
+
+/** Follows which microphone is in use; calls back at once with what is known. */
+export function watchMicrophone(
+  listener: (info: MicInfo | null) => void,
+): () => void {
+  listeners.add(listener);
+  listener(info);
+  return () => void listeners.delete(listener);
+}
+
+/** The microphone to open: raw audio, and the built-in mic over a Bluetooth headset. */
+async function openMicrophone(): Promise<MediaStream> {
+  const devices = navigator.mediaDevices;
+  const saved = await fetch("/api/mic")
+    .then((r) => r.json() as Promise<{ choice: string | null }>)
+    .then((b) => b.choice)
+    .catch(() => null);
+  let stream = await devices.getUserMedia(constraintsFor(null));
+  const inputsOf = async (): Promise<Input[]> =>
+    (await devices.enumerateDevices())
+      .filter((d) => d.kind === "audioinput")
+      .map((d) => ({ deviceId: d.deviceId, label: d.label }));
+  try {
+    const inputs = await inputsOf();
+    const defaultLabel = stream.getAudioTracks()[0]?.label ?? null;
+    const pick = chooseInput(inputs, saved, defaultLabel);
+    if (pick && pick.label !== defaultLabel) {
+      const chosen = await devices.getUserMedia(constraintsFor(pick));
+      stream.getTracks().forEach((t) => t.stop());
+      stream = chosen;
+    }
+    const label = stream.getAudioTracks()[0]?.label ?? defaultLabel ?? "";
+    setInfo({
+      inUse: cleanLabel(label),
+      inputs: inputs.filter(
+        (i) => i.deviceId !== "default" && i.deviceId !== "communications",
+      ),
+      saved,
+    });
+  } catch (e) {
+    // the default stream still works; the panel just can't offer other inputs
+    console.warn("Ramble couldn't list the microphones", e);
+  }
+  return stream;
+}
+
+/** Saves the owner's choice (null: automatic) and opens that microphone next tap. */
+export async function chooseMicrophone(label: string | null): Promise<void> {
+  await fetch("/api/mic", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ choice: label }),
+  });
+  releaseMicrophone();
+  const keep = info;
+  await microphone().catch(() => {}); // reopens now so the panel shows the result
+  if (!info && keep) setInfo(keep);
 }
 
 /** Lets the microphone go: on Esc, when the page is hidden, and on leaving. */

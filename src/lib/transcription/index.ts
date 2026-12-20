@@ -77,15 +77,22 @@ const maxPromptChars = 600;
  * likelier in the output. Corrected words and nicknames come first because the
  * owner has already had to fix them once.
  */
-export function buildPrompt(vocabulary: VocabularyWords): string {
+export function buildPrompt(
+  vocabulary: VocabularyWords,
+  expected: readonly string[] = [],
+): string {
   const words = [
+    ...expected,
     ...Object.values(vocabulary.corrections),
     ...Object.keys(vocabulary.nicknames),
     ...Object.values(vocabulary.nicknames),
     ...vocabulary.seeds,
   ];
   const unique = [...new Set(words.map((w) => w.trim()).filter(Boolean))];
-  let prompt = "Ramble, GitHub issues and repos.";
+  let prompt =
+    expected.length > 0
+      ? `Ramble, GitHub issues and repos. The answer is one of:`
+      : "Ramble, GitHub issues and repos.";
   for (const word of unique) {
     const next = `${prompt} ${word},`;
     if (next.length > maxPromptChars) break;
@@ -120,8 +127,13 @@ export function whisperArgs(
   ];
 }
 
+/** A recording shorter than this is padded with silence: whisper misses very short clips. */
+export const minAudioSeconds = 1.5;
+
 export function ffmpegArgs(input: string, wavPath: string): string[] {
-  return ["-y", "-i", input, "-ar", "16000", "-ac", "1", "-f", "wav", wavPath];
+  const rate = ["-ar", "16000", "-ac", "1"];
+  const pad = ["-af", `apad=whole_dur=${minAudioSeconds}`];
+  return ["-y", "-i", input, ...rate, ...pad, "-f", "wav", wavPath];
 }
 
 type WhisperJson = {
@@ -162,9 +174,14 @@ export type Transcriber = {
   transcribeNew(
     audio: Uint8Array,
     vocabulary: VocabularyWords,
+    expected?: readonly string[],
   ): Promise<Transcription>;
   /** Transcribes kept audio again ("try again"). */
-  retry(audioId: string, vocabulary: VocabularyWords): Promise<Transcription>;
+  retry(
+    audioId: string,
+    vocabulary: VocabularyWords,
+    expected?: readonly string[],
+  ): Promise<Transcription>;
   /** Deletes the kept audio once the ramble is filed or dropped. */
   discard(audioId: string): Promise<void>;
 };
@@ -201,6 +218,7 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
   async function transcribeFile(
     id: string,
     vocabulary: VocabularyWords,
+    expected: readonly string[],
   ): Promise<Transcription> {
     const input = pathOf(id);
     const work = await mkdtemp(join(tmpdir(), "ramble-whisper-"));
@@ -236,7 +254,7 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
       try {
         await run(
           "whisper-cli",
-          whisperArgs(modelPath, wav, base, buildPrompt(vocabulary)),
+          whisperArgs(modelPath, wav, base, buildPrompt(vocabulary, expected)),
         );
       } catch (cause) {
         if (isMissing(cause)) {
@@ -273,18 +291,18 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
   }
 
   return {
-    async transcribeNew(audio, vocabulary) {
+    async transcribeNew(audio, vocabulary, expected = []) {
       if (audio.byteLength === 0) {
         throw new TranscriptionError("no-audio", "The recording was empty.");
       }
       const id = randomUUID();
       await mkdir(audioDir, { recursive: true });
       await writeFile(pathOf(id), audio);
-      return transcribeFile(id, vocabulary);
+      return transcribeFile(id, vocabulary, expected);
     },
-    async retry(audioId, vocabulary) {
+    async retry(audioId, vocabulary, expected = []) {
       await keptPath(audioId);
-      return transcribeFile(audioId, vocabulary);
+      return transcribeFile(audioId, vocabulary, expected);
     },
     async discard(audioId) {
       if (!audioIdPattern.test(audioId)) return;

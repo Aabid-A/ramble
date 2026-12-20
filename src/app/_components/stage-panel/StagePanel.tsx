@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { MicChoice } from "./MicChoice";
 import { PANEL_KEY } from "./panel-state";
 import { STAGES, type StagesState } from "./stages";
 import "./stage-panel.css";
@@ -116,6 +117,7 @@ export function StagePanel({
       </button>
       {open && (
         <div id="stage-panel" className="ms-rail-body">
+          <MicChoice busy={busy} />
           {views.length === 0 ? (
             <p className="ms-muted">
               Your first ramble&apos;s stages show up here.

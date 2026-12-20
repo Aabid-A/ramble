@@ -133,9 +133,15 @@ export const api = {
       await post("/api/rambles", { text }),
     ),
 
-  transcribe: async (audio: Blob) =>
+  /** `expect` lists the words a short answer is expected to be made of. */
+  transcribe: async (audio: Blob, expect: string[] = []) =>
     json<{ audioId: string; text: string }>(
-      await fetch("/api/transcribe", { method: "POST", body: audio }),
+      await fetch(
+        expect.length > 0
+          ? `/api/transcribe?expect=${encodeURIComponent(expect.join(","))}`
+          : "/api/transcribe",
+        { method: "POST", body: audio },
+      ),
     ),
 
   discardAudio: async (id: string) => {

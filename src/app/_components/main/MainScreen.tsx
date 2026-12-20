@@ -49,6 +49,30 @@ type Purpose =
   | { kind: "reply"; action: ReplyAction; item: Item; request: ReplyRequest }
   | { kind: "ramble-answer"; prefix?: string };
 
+/** The words a spoken answer is expected to use, to bias the transcription. */
+function expectedWords(p: Purpose, repos: Repo[] | null): string[] {
+  switch (p.kind) {
+    case "update":
+      return [
+        "next",
+        "repeat",
+        "reply",
+        "revise",
+        "approve",
+        "unblock",
+        "drop",
+        "yes",
+        "no",
+      ];
+    case "reply":
+      return ["yes", "no", "send", "change"];
+    case "ramble-answer":
+      return ["yes", "no", "drop", "redo", ...(repos ?? []).map((r) => r.name)];
+    default:
+      return [];
+  }
+}
+
 /** Read outside the component body: the lint rules treat the clock as impure there. */
 const now = () => performance.now();
 
@@ -242,7 +266,7 @@ export function MainScreen() {
     try {
       if (p.kind === "ramble") return await runRamble(audio);
       setLabel("Transcribing");
-      const text = await hear(audio);
+      const text = await hear(audio, expectedWords(p, repos));
       if (text === null) return;
       if (p.kind === "update") return await onUpdateCommand(text);
       if (p.kind === "reply") return await onReplyAnswer(text, p);
@@ -253,9 +277,12 @@ export function MainScreen() {
   };
 
   /** Transcribes a short answer; null when there was nothing to act on. */
-  const hear = async (audio: Blob): Promise<string | null> => {
+  const hear = async (
+    audio: Blob,
+    expect: string[],
+  ): Promise<string | null> => {
     try {
-      const t = await api.transcribe(audio);
+      const t = await api.transcribe(audio, expect);
       void api.discardAudio(t.audioId);
       const text = spoken(t.text);
       if (text === "") {

@@ -65,6 +65,33 @@ describe("buildPrompt", () => {
   });
 });
 
+describe("answer prompt", () => {
+  it("lists the expected words and repo names first", () => {
+    const prompt = buildPrompt(vocabulary, ["yes", "no", "ramble-web"]);
+    expect(prompt).toContain("The answer is one of:");
+    expect(prompt.indexOf("yes,")).toBeLessThan(prompt.indexOf("Herdr"));
+    expect(prompt).toContain("ramble-web,");
+  });
+
+  it("is passed to whisper when an answer is expected", async () => {
+    const { transcriber, calls } = await setup();
+    await transcriber.transcribeNew(new Uint8Array([1]), vocabulary, ["drop"]);
+    const args = calls[1]!.args;
+    expect(args[args.indexOf("--prompt") + 1]).toBe(
+      buildPrompt(vocabulary, ["drop"]),
+    );
+  });
+});
+
+describe("padding", () => {
+  it("pads recordings shorter than 1.5 s with silence", async () => {
+    const { transcriber, calls } = await setup();
+    await transcriber.transcribeNew(new Uint8Array([1]), vocabulary);
+    const args = calls[0]!.args;
+    expect(args[args.indexOf("-af") + 1]).toBe("apad=whole_dur=1.5");
+  });
+});
+
 describe("parseWords", () => {
   it("joins punctuation to its word and skips markers", () => {
     expect(parseWords(whisperJson)).toEqual([
