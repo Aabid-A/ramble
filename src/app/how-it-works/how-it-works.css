@@ -1,0 +1,215 @@
+/* The How it works view, direction A "Orbit" (design-references/directions/29/a, 06-how):
+   a back bar, the stage list on the left, the stage's title, text, diagram and worked example.
+   Values come from tokens.css. */
+
+.hw {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+.hw-top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2) var(--space-6);
+  padding: 0 var(--gutter);
+  border-bottom: var(--hairline) solid var(--line);
+}
+.hw-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  text-decoration: none;
+  color: var(--ink);
+}
+.hw-hint,
+.hw-muted {
+  color: var(--ink-muted);
+}
+.hw-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.hw-nav {
+  padding: var(--space-4) var(--gutter);
+  border-bottom: var(--hairline) solid var(--line);
+}
+.hw-nav ol {
+  list-style: none;
+  padding: 0;
+  margin: var(--space-2) 0 0;
+  display: flex;
+  gap: 0 var(--space-4);
+  overflow-x: auto; /* one row that scrolls: a late font cannot change how many rows it takes */
+}
+.hw-nav-link {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--target);
+  text-decoration: none;
+  color: var(--ink-muted);
+}
+.hw-nav-link[aria-current="page"] {
+  color: var(--ink);
+  text-decoration: underline var(--accent);
+  text-underline-offset: var(--space-2);
+}
+.hw-main {
+  padding: var(--space-8) var(--gutter) var(--space-16);
+  display: grid;
+  gap: var(--space-6);
+  align-content: start;
+  min-width: 0;
+}
+.hw-title {
+  font-family: var(--font-display);
+  font-weight: var(--weight-display);
+  font-size: var(--text-2xl);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-display);
+}
+.hw-explain {
+  display: grid;
+  gap: var(--space-4);
+  max-width: var(--measure);
+  font-size: var(--text-read);
+}
+.hw-diagram,
+.hw-source {
+  border-top: var(--hairline) solid var(--line);
+  border-bottom: var(--hairline) solid var(--line);
+  padding: var(--space-6) 0;
+  overflow-x: auto;
+}
+.hw-diagram {
+  /* a fixed window, so nothing below it jumps when the diagram arrives; a bigger diagram scrolls */
+  height: 24rem;
+  overflow: auto;
+}
+.hw-diagram svg {
+  height: auto;
+}
+.hw-source {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  white-space: pre;
+}
+.hw-example {
+  min-height: 24rem;
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.hw-badge {
+  margin-inline-start: var(--space-3);
+  padding: 0 var(--space-2);
+  border: var(--hairline) solid var(--accent);
+  color: var(--accent);
+}
+.hw-quote,
+.hw-io dd {
+  white-space: pre-line;
+  max-width: var(--measure);
+}
+.hw-io {
+  display: grid;
+  gap: var(--space-2);
+}
+.hw-io dt {
+  color: var(--ink-muted);
+}
+.hw-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+}
+.hw-tab {
+  min-height: var(--target);
+  padding: 0;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  color: var(--ink-muted);
+}
+.hw-tab[aria-pressed="true"] {
+  color: var(--ink);
+  text-decoration: underline var(--ink);
+  text-underline-offset: var(--space-2);
+}
+.hw-scroll {
+  overflow-x: auto;
+}
+.hw-table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 36em;
+  font-size: var(--text-sm);
+}
+.hw-table th,
+.hw-table td {
+  text-align: start;
+  padding: var(--space-2) var(--space-4) var(--space-2) 0;
+  border-bottom: var(--hairline) solid var(--line);
+  font-weight: var(--weight-body);
+}
+.hw-table thead th,
+.hw-table tfoot th {
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.hw-mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-label);
+  color: var(--ink-muted);
+}
+.hw-num {
+  font-family: var(--font-mono);
+}
+.hw-table tfoot td {
+  color: var(--ink);
+}
+.hw-result {
+  color: var(--ink-muted);
+}
+
+@media (min-width: 768px) {
+  .hw-body {
+    grid-template-columns: 15rem minmax(0, 1fr);
+  }
+  .hw-nav {
+    border-bottom: 0;
+    border-inline-end: var(--hairline) solid var(--line);
+  }
+  .hw-nav ol {
+    display: block;
+  }
+  .hw-nav-link {
+    display: flex;
+    border-bottom: var(--hairline) solid var(--line);
+  }
+}
+
+.hw-back,
+.hw-nav-link,
+.hw-tab {
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+.hw-back:hover,
+.hw-nav-link:hover,
+.hw-tab:hover {
+  color: var(--accent);
+}
+.hw-back:active,
+.hw-nav-link:active,
+.hw-tab:active {
+  transform: scale(var(--press-scale));
+}

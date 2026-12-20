@@ -1,11 +1,11 @@
 {
   "serve": { "command": "npm run build && PATH=\"$PWD/tests/e2e/fakes:$PATH\" HOME=\"$PWD/.artifacts/ui-home\" npm run preview -- --port 4173", "url": "http://localhost:4173" },
-  "routes": ["/"],
+  "routes": ["/", "/how-it-works/repo-matching"],
   "widths": [375, 768, 1280],
   "themes": ["dark"],
   "tokens": ["src/styles/tokens.css"],
   "source": ["src"],
   "assets": ["public", "src/styles/fonts"],
   "ignore": [],
-  "budgets": {}
+  "budgets": { "weight": { "firstViewKb": { "js": 400 } } }
 }

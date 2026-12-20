@@ -79,3 +79,21 @@
   font-size: var(--text-sm);
   color: var(--ink);
 }
+
+.sp-learn {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--target);
+  color: var(--ink-muted);
+}
+.sp-learn {
+  transition:
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
+}
+.sp-learn:hover {
+  color: var(--ink);
+}
+.sp-learn:active {
+  transform: scale(var(--press-scale));
+}
