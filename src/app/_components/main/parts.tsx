@@ -182,7 +182,7 @@ export function DraftsPanel({
   const keys = draftKeys(ramble.drafts);
   return (
     <section className="ms-panel ms-review" aria-labelledby="review-title">
-      <p className="label ms-arrive">
+      <p key={ramble.drafts.length} className="label ms-arrive">
         {ramble.drafts.length} {ramble.drafts.length === 1 ? "draft" : "drafts"}
       </p>
       <h2
