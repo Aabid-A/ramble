@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readLevel, type Level } from "../voice-visual/level";
 
+import type { LiveTextStop, LiveWords } from "@/lib/transcription/partial";
+
+import { ApiError } from "./api";
 import { createSpeaker, startRecording } from "./audio";
 
 /** The microphone's RMS at a time in ms since the recording started. */
@@ -45,6 +48,10 @@ class FakeAudio {
 }
 
 class FakeRecorder {
+  static last: FakeRecorder | null = null;
+  constructor() {
+    FakeRecorder.last = this;
+  }
   mimeType = "audio/webm";
   ondataavailable: ((e: { data: Blob }) => void) | null = null;
   onstop: (() => void) | null = null;
@@ -149,6 +156,198 @@ describe("startRecording's silence hint", () => {
     // and the timer is gone: nothing more arrives
     vi.advanceTimersByTime(5000);
     expect(cancelled.hints).toEqual([true, false]);
+  });
+});
+
+describe("live text while recording", () => {
+  it("sends the audio so far about once a second, and nothing after stop", async () => {
+    const sent: Blob[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: { body?: unknown }) => {
+        if (url === "/api/transcribe?live=1" && init?.body instanceof Blob)
+          sent.push(init.body);
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ text: "hello there" }),
+        });
+      }),
+    );
+    const words: LiveWords[] = [];
+    const recording = await startRecording(
+      () => {},
+      () => {},
+      { onWords: (w) => words.push(w) },
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent).toEqual([]); // no audio yet, so nothing is sent
+
+    FakeRecorder.last!.ondataavailable!({ data: new Blob(["a"]) });
+    FakeRecorder.last!.ondataavailable!({ data: new Blob(["b"]) });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.size).toBe(2); // every chunk so far, as one file
+    expect(words).toEqual([
+      { words: ["hello", "there"], sure: [false, false] },
+    ]);
+
+    await recording.stop();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe("live text's slow pass", () => {
+  it("pauses live text for the recording, and the final recording still comes whole", async () => {
+    const sent: number[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url === "/api/transcribe?live=1") sent.push(performance.now());
+        const answer = {
+          ok: true,
+          json: () => Promise.resolve({ text: "hi" }),
+        };
+        // every live pass takes 1.6 s, past the 1.5 s limit
+        return new Promise((resolve) =>
+          setTimeout(() => resolve(answer), 1600),
+        );
+      }),
+    );
+    const stops: unknown[] = [];
+    const recording = await startRecording(
+      () => {},
+      () => {},
+      { onWords: () => {}, onStop: (why) => stops.push(why) },
+    );
+    FakeRecorder.last!.ondataavailable!({ data: new Blob(["a"]) });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(sent).toHaveLength(1);
+    expect(stops).toEqual([{ reason: "slow", ms: 1600 }]);
+
+    FakeRecorder.last!.ondataavailable!({ data: new Blob(["bc"]) });
+    const { blob } = await recording.stop();
+    expect(blob.size).toBe(3); // every chunk, for the final pass
+    expect(sent).toHaveLength(1);
+  });
+
+  it("sends no live pass when live text is off", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        urls.push(url);
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+      }),
+    );
+    const recording = await startRecording(
+      () => {},
+      () => {},
+    );
+    FakeRecorder.last!.ondataavailable!({ data: new Blob(["a"]) });
+    await vi.advanceTimersByTimeAsync(5000);
+    await recording.stop();
+    expect(urls.filter((u) => u.includes("live=1"))).toEqual([]);
+  });
+});
+
+describe("live text that comes after the tap", () => {
+  /** Counts live passes; each one hears "hi". */
+  function countPasses() {
+    const passes: number[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url === "/api/transcribe?live=1") passes.push(performance.now());
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ text: "hi" }),
+        });
+      }),
+    );
+    return passes;
+  }
+
+  it("records at once, and live text joins when the answer comes", async () => {
+    const passes = countPasses();
+    let answer: (live: { onWords: () => void }) => void = () => {};
+    const live = new Promise<{ onWords: () => void }>((r) => (answer = r));
+    const recording = await startRecording(
+      () => {},
+      () => {},
+      live,
+    );
+    FakeRecorder.last!.ondataavailable!({ data: new Blob(["a"]) });
+    await vi.advanceTimersByTimeAsync(300); // the check is still out
+    expect(passes).toEqual([]);
+    answer({ onWords: () => {} });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(passes.length).toBeGreaterThan(0);
+    await recording.stop();
+  });
+
+  it("sends no live pass when the answer comes after listening ended", async () => {
+    const passes = countPasses();
+    let answer: (live: { onWords: () => void }) => void = () => {};
+    const live = new Promise<{ onWords: () => void }>((r) => (answer = r));
+    const recording = await startRecording(
+      () => {},
+      () => {},
+      live,
+    );
+    FakeRecorder.last!.ondataavailable!({ data: new Blob(["a"]) });
+    await recording.stop();
+    answer({ onWords: () => {} });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(passes).toEqual([]);
+  });
+});
+
+describe("which failed live pass stops live text", () => {
+  /** Every live pass answers with this status and error code, as the route does. */
+  async function failWith(status: number, error: string) {
+    let passes = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url === "/api/transcribe?live=1") passes++;
+        return Promise.resolve({
+          ok: false,
+          status,
+          json: () => Promise.resolve({ error, message: "no" }),
+        });
+      }),
+    );
+    const stops: LiveTextStop[] = [];
+    const misses: unknown[] = [];
+    const recording = await startRecording(
+      () => {},
+      () => {},
+      {
+        onWords: () => {},
+        onMiss: (e) => misses.push(e),
+        onStop: (why) => stops.push(why),
+      },
+    );
+    FakeRecorder.last!.ondataavailable!({ data: new Blob(["a"]) });
+    await vi.advanceTimersByTimeAsync(3500);
+    await recording.stop();
+    return { passes, stops, misses };
+  }
+
+  it("stops on the route's 503 live-off: the model is missing or unreadable", async () => {
+    const { passes, stops, misses } = await failWith(503, "live-off");
+    expect(passes).toBe(1);
+    expect(stops).toEqual([{ reason: "failed", error: expect.any(ApiError) }]);
+    expect(stops[0]).toMatchObject({ error: { code: "live-off" } });
+    expect(misses).toEqual([]);
+  });
+
+  it("tries again after the route's 429 live-busy", async () => {
+    const { passes, stops, misses } = await failWith(429, "live-busy");
+    expect(passes).toBe(3);
+    expect(stops).toEqual([]);
+    expect(misses).toHaveLength(3);
   });
 });
 

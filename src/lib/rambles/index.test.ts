@@ -68,6 +68,10 @@ function setup(drafts: Draft[], failRepo?: string) {
         throw new Error("unused");
       },
       discard: async () => undefined,
+      transcribeSoFar: async () => {
+        throw new Error("unused");
+      },
+      liveOff: async () => null,
     },
     drafter,
     store,

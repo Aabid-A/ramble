@@ -103,3 +103,18 @@
   gap: 0.5rem;
   margin-bottom: 1rem;
 }
+/* the command that turns live text on: a line of its own that scrolls sideways
+   rather than breaking mid-path, and one tap selects all of it for copying */
+.sp-live-off code {
+  display: block;
+  margin-block: var(--space-1);
+  padding-bottom: var(--space-1);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  user-select: all;
+  /* the line goes on past the edge: a thin bar and a fade say so */
+  scrollbar-width: thin;
+  mask-image: linear-gradient(to right, var(--ink) 85%, transparent);
+}

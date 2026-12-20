@@ -8,6 +8,7 @@ import {
   buildPrompt,
   createTranscriber,
   missingModelMessage,
+  noLiveModel,
   parseWords,
   type Run,
 } from ".";
@@ -30,7 +31,9 @@ const whisperJson = {
 async function setup(run?: Run) {
   const dir = await mkdtemp(join(tmpdir(), "ramble-test-"));
   const modelPath = join(dir, "model.bin");
+  const liveModelPath = join(dir, "live.bin");
   await writeFile(modelPath, "x");
+  await writeFile(liveModelPath, "x");
   const calls: { file: string; args: readonly string[] }[] = [];
   const fake: Run =
     run ??
@@ -45,7 +48,12 @@ async function setup(run?: Run) {
   return {
     calls,
     audioDir,
-    transcriber: createTranscriber({ run: fake, audioDir, modelPath }),
+    transcriber: createTranscriber({
+      run: fake,
+      audioDir,
+      modelPath,
+      liveModelPath,
+    }),
   };
 }
 
@@ -100,6 +108,18 @@ describe("parseWords", () => {
       { text: "Hello,", startMs: 0, endMs: 420 },
       { text: "world", startMs: 500, endMs: 900 },
     ]);
+  });
+
+  it("skips a segment made only of markers, however many", () => {
+    expect(
+      parseWords({
+        transcription: [
+          { text: " [a] [b]", offsets: { from: 0, to: 300 } },
+          { text: " hi", offsets: { from: 300, to: 600 } },
+          { text: " [_BEG_][BLANK_AUDIO]", offsets: { from: 600, to: 900 } },
+        ],
+      }),
+    ).toEqual([{ text: "hi", startMs: 300, endMs: 600 }]);
   });
 });
 
@@ -187,5 +207,142 @@ describe("transcriber", () => {
     await expect(
       transcriber.retry("../../etc/passwd", vocabulary),
     ).rejects.toMatchObject({ code: "unknown-audio" });
+  });
+});
+
+describe("live text", () => {
+  it("transcribes the audio so far with the small model and keeps nothing", async () => {
+    const { transcriber, calls, audioDir } = await setup();
+    const text = await transcriber.transcribeSoFar(
+      new Uint8Array([1, 2]),
+      vocabulary,
+    );
+    expect(text).toBe("Hello, world");
+    const whisper = calls.find((c) => c.file === "whisper-cli")!;
+    expect(whisper.args[whisper.args.indexOf("-m") + 1]).toMatch(/live\.bin$/);
+    expect(whisper.args[whisper.args.indexOf("--prompt") + 1]).toBe(
+      buildPrompt(vocabulary),
+    );
+    await expect(readdir(audioDir)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("says it is off, with the download command, when the small model is missing", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ramble-test-"));
+    const calls: string[] = [];
+    const transcriber = createTranscriber({
+      run: async (file) => void calls.push(file),
+      audioDir: join(dir, "audio"),
+      liveModelPath: join(dir, "absent.bin"),
+    });
+    await expect(
+      transcriber.transcribeSoFar(new Uint8Array([1]), vocabulary),
+    ).rejects.toMatchObject({
+      code: "live-off",
+      message: noLiveModel.message,
+    });
+    expect(calls).toEqual([]); // nothing runs: listening goes on as before
+    expect(noLiveModel.command).toBe(
+      "curl --create-dirs -L -o ~/.ramble/models/ggml-base.en-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin",
+    );
+  });
+
+  it("refuses a second live pass while one runs: the page never sends two", async () => {
+    // whisper-cli waits until the test lets it finish; `reached` says it started
+    let reached = () => {};
+    let finish = () => {};
+    const started = () => new Promise<void>((r) => (reached = r));
+    const { transcriber } = await setup(async (file, args) => {
+      if (file !== "whisper-cli") return;
+      const done = new Promise<void>((r) => (finish = r));
+      reached();
+      await done;
+      const base = args[args.indexOf("-of") + 1]!;
+      await writeFile(`${base}.json`, JSON.stringify(whisperJson));
+    });
+    const pass = () =>
+      transcriber.transcribeSoFar(new Uint8Array([1]), vocabulary);
+
+    let atWhisper = started();
+    const first = pass();
+    await atWhisper;
+    await expect(pass()).rejects.toMatchObject({ code: "live-busy" });
+    finish();
+    expect(await first).toBe("Hello, world");
+
+    // once it is done, the next one runs
+    atWhisper = started();
+    const next = pass();
+    await atWhisper;
+    finish();
+    expect(await next).toBe("Hello, world");
+  });
+
+  it("says whether it can run, for the stage panel on open", async () => {
+    const { transcriber } = await setup();
+    expect(await transcriber.liveOff()).toBeNull();
+    const dir = await mkdtemp(join(tmpdir(), "ramble-test-"));
+    const off = createTranscriber({ liveModelPath: join(dir, "absent.bin") });
+    expect(await off.liveOff()).toEqual(noLiveModel);
+  });
+
+  it("names what failed when the small model is there but can't be read", async () => {
+    // a path under a plain file: stat fails with ENOTDIR, not "missing"
+    const dir = await mkdtemp(join(tmpdir(), "ramble-test-"));
+    await writeFile(join(dir, "file"), "x");
+    const off = createTranscriber({
+      liveModelPath: join(dir, "file", "live.bin"),
+    });
+    const message =
+      "Live text is off: Ramble can't read ~/.ramble/models/ggml-base.en-q5_1.bin (ENOTDIR).";
+    expect(await off.liveOff()).toEqual({ message, command: null });
+    // a live pass stops live text the same way, under the same code as a missing model
+    await expect(
+      off.transcribeSoFar(new Uint8Array([1]), vocabulary),
+    ).rejects.toMatchObject({ code: "live-off", message });
+  });
+
+  it("never says the audio is kept after a failed live pass: it isn't", async () => {
+    const failing = (failure: Error) =>
+      setup(async (file) => {
+        if (file === "whisper-cli") throw failure;
+      }).then(({ transcriber }) =>
+        transcriber.transcribeSoFar(new Uint8Array([1]), vocabulary),
+      );
+    await expect(failing(new Error("crashed"))).rejects.toMatchObject({
+      code: "whisper-failed",
+      message: "whisper.cpp could not finish.",
+      audioId: undefined,
+    });
+    const missing = Object.assign(new Error("spawn whisper-cli ENOENT"), {
+      code: "ENOENT",
+    });
+    await expect(failing(missing)).rejects.toMatchObject({
+      code: "not-installed",
+      message:
+        "whisper.cpp isn't installed. Run `brew install whisper.cpp`, then reload.",
+    });
+  });
+
+  it("shows nothing for a phrase whisper makes from silence, and drops a cut-off mark", async () => {
+    const said = (text: string) =>
+      setup(async (file, args) => {
+        if (file !== "whisper-cli") return;
+        const base = args[args.indexOf("-of") + 1]!;
+        const transcription = text
+          .split(" ")
+          .map((w) => ({ text: ` ${w}`, offsets: { from: 0, to: 1 } }));
+        await writeFile(`${base}.json`, JSON.stringify({ transcription }));
+      }).then(({ transcriber }) =>
+        transcriber.transcribeSoFar(new Uint8Array([1]), vocabulary),
+      );
+    expect(await said("The end.")).toBe("");
+    expect(await said("Thank you.")).toBe("");
+    expect(await said("smooth the jon...")).toBe("smooth the jon");
+    expect(await said("slow it down at night so-")).toBe(
+      "slow it down at night so",
+    );
+    expect(await said("thank you for the sweep")).toBe(
+      "thank you for the sweep",
+    );
   });
 });

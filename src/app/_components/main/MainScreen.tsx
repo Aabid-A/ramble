@@ -4,11 +4,18 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { ReplyRequest } from "@/lib/replies";
+import { withoutMarkers } from "@/lib/transcription/markers";
+import {
+  finalWords,
+  type LiveTextStop,
+  type LiveWords,
+} from "@/lib/transcription/partial";
 
 import {
   api,
   ApiError,
   type Item,
+  type LiveOff,
   type Ramble,
   type ReplyAction,
   type Repo,
@@ -23,6 +30,7 @@ import {
   type Speaker,
 } from "./audio";
 import { Drift } from "./Drift";
+import { LiveText } from "./LiveText";
 import {
   DraftsPanel,
   RepoStrip,
@@ -71,8 +79,12 @@ const NOT_GOT = "I didn't get that. Say next, repeat, or reply.";
 const NOT_UNDERSTOOD = "I didn't get that.";
 const WAITING_ANSWER = "Say yes, no, drop or redo";
 
-/** whisper prints `[BLANK_AUDIO]` and the like for silence. */
-const spoken = (text: string) => text.replace(/\[[^\]]*\]/g, "").trim();
+/** Shown when Ramble couldn't ask the server whether live text can run. */
+const LIVE_UNCHECKED: LiveOff = {
+  message:
+    "Live text is off: Ramble couldn't check for its model. It checks again on the next tap.",
+  command: null,
+};
 
 const NEXT_LABEL: Record<string, string> = {
   cleaning: "Splitting",
@@ -111,6 +123,12 @@ export function MainScreen() {
   const gathering = useRef(false);
   /** The input has stayed near silent since listening started. */
   const [cantHear, setCantHear] = useState(false);
+  /** The words heard so far while listening, then the transcription while working. */
+  const [live, setLive] = useState<LiveWords | null>(null);
+  /** Why live text is off; while it is, listening sends no live pass. */
+  const [liveOff, setLiveOff] = useState<LiveOff | null>(null);
+  /** The same, for a listen started from an older render's closure. */
+  const liveOffNow = useRef<LiveOff | null>(null);
   const [playing, setPlaying] = useState<number | null>(null);
   const [updatePlaying, setUpdatePlaying] = useState(false);
   const [showUpdate, setShowUpdate] = useState(false);
@@ -232,8 +250,30 @@ export function MainScreen() {
     setPurposeKind(next.kind);
     setError(null);
     setLabel(next.kind === "ramble-answer" ? WAITING_ANSWER : "Listening");
+    setLive(null);
     setPhase("listening");
-    const started = startRecording(() => void finishListening(), setCantHear);
+    // The owner may have installed the model since, so while live text is off each
+    // tap asks again. Recording doesn't wait for the answer: live text joins when it comes.
+    const liveListener = (
+      liveOffNow.current ? checkLiveText() : Promise.resolve()
+    ).then(() =>
+      liveOffNow.current
+        ? undefined // the stage panel already says why: listening works as before
+        : {
+            onWords: (words: LiveWords) => {
+              setLive(words);
+              if (words.words.length > 0) setCantHear(false); // words came, so it hears
+            },
+            onMiss: (error: unknown) =>
+              console.warn("A live text pass failed; the next one runs", error),
+            onStop: liveTextStopped,
+          },
+    );
+    const started = startRecording(
+      () => void finishListening(),
+      setCantHear,
+      liveListener,
+    );
     recording.current = started;
     try {
       await started;
@@ -244,6 +284,28 @@ export function MainScreen() {
         idle();
       } else fail(e);
     }
+  };
+
+  /** Asks whether live text can run; the stage panel shows why not. */
+  const checkLiveText = () => {
+    const show = (off: LiveOff | null) => {
+      liveOffNow.current = off;
+      setLiveOff(off);
+    };
+    return api.liveOff().then(show, (error: unknown) => {
+      console.warn("Ramble couldn't check whether live text can run", error);
+      show(LIVE_UNCHECKED);
+    });
+  };
+
+  /** Listening goes on without live text; the stage panel says why. */
+  const liveTextStopped = (why: LiveTextStop) => {
+    if (why.reason === "slow") return; // only this recording; the final pass still runs
+    console.warn(
+      "Live text stopped: its model is missing or unreadable",
+      why.error,
+    );
+    void checkLiveText();
   };
 
   const finishListening = async () => {
@@ -289,7 +351,8 @@ export function MainScreen() {
     try {
       const t = await api.transcribe(audio, expect);
       void api.discardAudio(t.audioId);
-      const text = spoken(t.text);
+      const text = withoutMarkers(t.text);
+      setLive(finalWords(text));
       if (text === "") {
         await sayThenIdle(NOT_CAUGHT);
         return null;
@@ -490,7 +553,9 @@ export function MainScreen() {
       setPanelOpen(true); // no hologram: the stage panel shows the stages
     setLabel("Transcribing");
     for await (const event of events) {
-      if (event.type !== "transcription" || spoken(event.text) !== "") {
+      const heard =
+        event.type === "transcription" ? withoutMarkers(event.text) : null;
+      if (heard !== "") {
         setStages((s) => stagesWith(s, event));
         hologram.push(event);
       }
@@ -499,7 +564,8 @@ export function MainScreen() {
         return idle();
       }
       if (event.type === "transcription") {
-        if (spoken(event.text) === "") {
+        setLive(finalWords(heard ?? ""));
+        if (heard === "") {
           abort.abort();
           void api.discardAudio(event.audioId);
           return sayThenIdle(NOT_CAUGHT);
@@ -648,6 +714,8 @@ export function MainScreen() {
       (r) => r && setRamble(r),
       () => {},
     );
+    // the stage panel says why live text is off before the first tap, too
+    void checkLiveText();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
   }, []);
 
@@ -761,6 +829,7 @@ export function MainScreen() {
           current={stageNow}
           busy={phase !== "idle"}
           onEditWord={editWord}
+          liveOff={liveOff}
         />
 
         <main className="ms-main">
@@ -786,6 +855,10 @@ export function MainScreen() {
                 </span>
               )}
             </p>
+            {/* live text off: nothing here, so the screen is as it was before live text */}
+            {!liveOff && (listening || phase === "working") && (
+              <LiveText words={live} />
+            )}
             {error && (
               <p className="ms-error" role="alert">
                 {error}

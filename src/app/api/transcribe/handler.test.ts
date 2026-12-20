@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   TranscriptionError,
+  noLiveModel,
   type Transcriber,
   type VocabularyWords,
 } from "@/lib/transcription";
@@ -18,6 +19,8 @@ const ok: Transcriber = {
   transcribeNew: async () => result,
   retry: async () => result,
   discard: async () => undefined,
+  transcribeSoFar: async () => "hi so far",
+  liveOff: async () => null,
 };
 const read = async () => vocabulary;
 
@@ -64,5 +67,52 @@ describe("handleTranscribe", () => {
       message: "msg",
       audioId: "a",
     });
+  });
+
+  it("transcribes the audio so far for live text", async () => {
+    const response = await handleTranscribe(
+      new Request("http://x/api/transcribe?live=1", {
+        method: "POST",
+        body: "abc",
+      }),
+      ok,
+      read,
+    );
+    expect(await response.json()).toEqual({ text: "hi so far" });
+  });
+
+  it("says live text is off, with the command, when its model is missing", async () => {
+    const missing: Transcriber = {
+      ...ok,
+      transcribeSoFar: async () => {
+        throw new TranscriptionError("live-off", noLiveModel.message);
+      },
+    };
+    const response = await handleTranscribe(
+      new Request("http://x/api/transcribe?live=1", {
+        method: "POST",
+        body: "abc",
+      }),
+      missing,
+      read,
+    );
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      error: "live-off",
+      message: noLiveModel.message,
+    });
+  });
+
+  it("answers GET ?live=1 with whether live text is off", async () => {
+    const off: Transcriber = {
+      ...ok,
+      liveOff: async () => noLiveModel,
+    };
+    const response = await handleTranscribe(
+      new Request("http://x/api/transcribe?live=1"),
+      off,
+      read,
+    );
+    expect(await response.json()).toEqual({ off: noLiveModel });
   });
 });

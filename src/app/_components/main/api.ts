@@ -1,12 +1,13 @@
 // The main screen's calls to its own routes. Types are imported as types only,
 // so no server module reaches the browser bundle.
 import type { Command } from "@/lib/commands";
+import type { LiveOff } from "@/lib/transcription";
 import type { Ramble, RambleEvent } from "@/lib/rambles";
 import type { ReplyAction, ReplyRequest } from "@/lib/replies";
 import type { WatchedRepo } from "@/lib/repos";
 import type { UpdateItem, UpdatePart } from "@/lib/update/items";
 
-export type { Ramble, RambleEvent, ReplyAction };
+export type { LiveOff, Ramble, RambleEvent, ReplyAction };
 
 export type Item = UpdateItem & { part: UpdatePart; sentence: string };
 
@@ -162,6 +163,19 @@ export const api = {
         { method: "POST", body: audio },
       ),
     ),
+
+  /** Live text: the audio so far, transcribed by the small model; nothing is kept. */
+  live: async (audio: Blob) =>
+    (
+      await json<{ text: string }>(
+        await fetch("/api/transcribe?live=1", { method: "POST", body: audio }),
+      )
+    ).text,
+
+  /** Why live text is off; null when it can run. */
+  liveOff: async () =>
+    (await json<{ off: LiveOff | null }>(await fetch("/api/transcribe?live=1")))
+      .off,
 
   discardAudio: async (id: string) => {
     await fetch(`/api/transcribe?id=${encodeURIComponent(id)}`, {

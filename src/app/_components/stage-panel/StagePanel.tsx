@@ -6,6 +6,8 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import type { LiveOff } from "@/lib/transcription";
+
 import { MicChoice } from "./MicChoice";
 import { PANEL_KEY } from "./panel-state";
 import { STAGES, type StagesState } from "./stages";
@@ -93,6 +95,7 @@ export function StagePanel({
   current,
   busy,
   onEditWord,
+  liveOff,
 }: {
   open: boolean;
   onToggle: () => void;
@@ -101,6 +104,8 @@ export function StagePanel({
   current: string | null;
   busy: boolean;
   onEditWord: (heard: string, meant: string) => void;
+  /** Why live text is off; null while it works. */
+  liveOff: LiveOff | null;
 }) {
   const { views } = stages;
   return (
@@ -118,6 +123,17 @@ export function StagePanel({
       {open && (
         <div id="stage-panel" className="ms-rail-body">
           <MicChoice busy={busy} />
+          {liveOff && (
+            <p className="ms-muted sp-live-off">
+              {liveOff.message}
+              {liveOff.command && (
+                <>
+                  {" "}
+                  <code>{liveOff.command}</code>
+                </>
+              )}
+            </p>
+          )}
           {views.length === 0 ? (
             <p className="ms-muted">
               Your first ramble&apos;s stages show up here.

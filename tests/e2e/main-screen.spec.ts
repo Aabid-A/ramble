@@ -7,8 +7,10 @@ import {
   expect,
   test,
   type Page,
+  type PlaywrightWorkerArgs,
   type Request,
   type Route,
+  type TestInfo,
 } from "@playwright/test";
 
 import { fakeMediaArgs } from "./browser";
@@ -18,6 +20,12 @@ const T0 = "Since 07:40 yesterday: 1 need you, 0 in flight, 0 done.";
 const ITEM = "1. radar: PR 14, 'Sweep', is waiting for your review.";
 const END = "That's everything since 07:40 yesterday.";
 const READ_BACK = "2 drafts: 1 for airmouse, 1 for radar. File them?";
+const LIVE_OFF = {
+  message:
+    "Live text is off: ~/.ramble/models/ggml-base.en-q5_1.bin is missing. To turn it on, run:",
+  command:
+    "curl --create-dirs -L -o ~/.ramble/models/ggml-base.en-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin",
+};
 const WHISPER_MISSING =
   "whisper.cpp isn't installed. Run `brew install whisper-cpp`, then reload. Your audio is kept.";
 
@@ -104,6 +112,14 @@ type Fakes = {
   prepareGate?: Promise<void>;
   /** A ramble answer the server can't use: Ramble says it is not understood. */
   unheard?: string;
+  /** Live text passes, in order; the last repeats. "missing": the small model isn't installed. */
+  live?: string[] | "missing";
+  /** How many live text passes were asked for. */
+  livePasses?: number;
+  /** Each live text pass takes this long to answer. */
+  liveDelayMs?: number;
+  /** Holds a spoken command until this settles. */
+  commandGate?: Promise<void>;
 };
 
 /** One string field of a request's JSON body, or "" when it isn't there. */
@@ -118,8 +134,60 @@ function fieldOf(body: unknown, name: string): string {
   return typeof value === "string" ? value : "";
 }
 
+/**
+ * Chromium's default fake microphone can be too quiet to pass the "barely heard"
+ * check, so a test that listens for a while opens its own browser with a loud tone
+ * as the microphone. Close the browser when done.
+ */
+async function loudMicPage(
+  playwright: PlaywrightWorkerArgs["playwright"],
+  baseURL: string | undefined,
+  testInfo: TestInfo,
+) {
+  const mic = testInfo.outputPath("tone.wav");
+  writeFileSync(mic, tone());
+  const browser = await playwright.chromium.launch({
+    args: [...fakeMediaArgs, `--use-file-for-fake-audio-capture=${mic}`],
+  });
+  const context = await browser.newContext({
+    baseURL,
+    permissions: ["microphone"],
+  });
+  const page = await context.newPage();
+  // Record the loudest input the page's analysers read, so a test can wait
+  // until the microphone has heard the tone instead of sleeping.
+  await page.addInitScript(() => {
+    const read = AnalyserNode.prototype.getFloatTimeDomainData;
+    const w = window as Window & { loudest?: number };
+    w.loudest = 0;
+    AnalyserNode.prototype.getFloatTimeDomainData = function (array) {
+      read.call(this, array);
+      let sum = 0;
+      for (const v of array) sum += v * v;
+      w.loudest = Math.max(w.loudest ?? 0, Math.sqrt(sum / array.length));
+    };
+  });
+  const loudest = () =>
+    page.evaluate(() => (window as Window & { loudest?: number }).loudest);
+  return { browser, page, loudest };
+}
+
+/** A ramble's fakes with live text passes that say `live`. */
+async function rambleFakes(page: Page, live: Fakes["live"]) {
+  const f: Fakes = {
+    spoken: [],
+    writes: [],
+    heard: [],
+    rambleStream: stream,
+    live,
+  };
+  await fake(page, f);
+  return f;
+}
+
 async function fake(page: Page, f: Fakes) {
-  const json = (route: Route, body: unknown) => route.fulfill({ json: body });
+  const json = (route: Route, body: unknown, status = 200) =>
+    route.fulfill({ json: body, status });
   await page.route("**/api/repos**", (r) => json(r, { repos }));
   await page.route("**/api/update", (r) => json(r, update));
   await page.route("**/api/update/heard", (r) => {
@@ -132,11 +200,20 @@ async function fake(page: Page, f: Fakes) {
     if (sentence === f.hold) return; // never answered: Space stops it
     return r.fulfill({ body: wav(), contentType: "audio/wav" });
   });
-  await page.route("**/api/transcribe**", (r) =>
-    r.request().method() === "DELETE"
-      ? r.fulfill({ status: 204 })
-      : json(r, { audioId: "a2", text: f.heard.shift() ?? "" }),
-  );
+  await page.route("**/api/transcribe**", async (r) => {
+    if (r.request().method() === "DELETE") return r.fulfill({ status: 204 });
+    if (new URL(r.request().url()).searchParams.get("live") === "1") {
+      if (r.request().method() === "GET")
+        return json(r, { off: f.live === "missing" ? LIVE_OFF : null });
+      const n = (f.livePasses = (f.livePasses ?? 0) + 1);
+      if (f.liveDelayMs)
+        await new Promise((done) => setTimeout(done, f.liveDelayMs));
+      if (f.live === "missing")
+        return json(r, { error: "live-off", message: LIVE_OFF.message }, 503);
+      return json(r, { text: f.live?.[Math.min(n, f.live.length) - 1] ?? "" });
+    }
+    return json(r, { audioId: "a2", text: f.heard.shift() ?? "" });
+  });
   await page.route("**/api/rambles", (r) => {
     const req = r.request();
     if (req.method() === "GET") return json(r, { ramble: null });
@@ -167,7 +244,8 @@ async function fake(page: Page, f: Fakes) {
       body: f.rambleStream.map((e) => JSON.stringify(e)).join("\n") + "\n",
     });
   });
-  await page.route("**/api/commands", (r) => {
+  await page.route("**/api/commands", async (r) => {
+    await f.commandGate;
     const text = field(r.request(), "text");
     if (text === "yes") return json(r, { command: { kind: "yes" } });
     return json(r, {
@@ -452,6 +530,186 @@ test("Esc while a reply is prepared: nothing spoken, nothing sent", async ({
     page.getByRole("button", { name: /Stop and draft/ }),
   ).toBeVisible();
   expect(f.writes).toEqual([]);
+});
+
+test("live text: words show while rambling, the newest dimmer", async ({
+  playwright,
+  baseURL,
+}, testInfo) => {
+  const { page, browser } = await loudMicPage(playwright, baseURL, testInfo);
+  try {
+    // the second pass runs to several lines
+    const newest =
+      "cursor and slow the sweep down at night so it doesn't wake me up, and keep the pointer still while I pinch, then let it move again once my fingers let go of it";
+    const f = await rambleFakes(page, ["smooth the", `smooth the ${newest}`]);
+    const origins = new Set<string>();
+    page.on("request", (req) => void origins.add(new URL(req.url()).origin));
+    await page.setViewportSize({ width: 375, height: 800 }); // the narrowest width
+    await page.goto("/");
+    await expect(page.getByText(T0)).toBeVisible();
+
+    await page.keyboard.press("Space");
+    await expect(page.getByText("smooth the", { exact: true })).toBeVisible();
+    const stop = page.getByRole("button", { name: /Stop and draft/ });
+    const before = await stop.boundingBox();
+    await expect(page.getByText("smooth the cursor and")).toBeVisible();
+    // the live text holds its lines from the first tap: the controls don't move
+    expect(await stop.boundingBox()).toEqual(before);
+    // the second pass heard "smooth the" again, so only the words after it are dimmer
+    const color = (text: string) =>
+      page
+        .getByText(text, { exact: true })
+        .evaluate((el) => getComputedStyle(el).color);
+    expect(await color(newest)).not.toBe(await color(`smooth the ${newest}`));
+    await page.screenshot({
+      path: ".artifacts/e2e/live-text-375.png",
+      fullPage: true,
+    });
+
+    await page.keyboard.press("Space");
+    await expect(
+      page.getByRole("heading", { name: "Ready to file" }),
+    ).toBeVisible();
+    // the drafts come from the transcription, as before; the live words are gone
+    await expect(page.getByText("smooth the cursor and")).toHaveCount(0);
+    // (that no pass runs after the stop is proven on a fake clock in partial.test.ts)
+    expect(f.livePasses).toBeGreaterThanOrEqual(2);
+    // audio and text stay on the Mac: the page talks only to its own server
+    expect([...origins]).toEqual([new URL(page.url()).origin]);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("live text: the transcription replaces the live words when listening stops", async ({
+  playwright,
+  baseURL,
+}, testInfo) => {
+  const { page, browser } = await loudMicPage(playwright, baseURL, testInfo);
+  try {
+    let release = () => {};
+    const f: Fakes = {
+      spoken: [],
+      writes: [],
+      heard: ["Revise: make the sweep slower."],
+      rambleStream: [],
+      hold: ITEM,
+      live: ["revise make the"],
+      commandGate: new Promise<void>((done) => (release = done)),
+    };
+    await fake(page, f);
+    await page.goto("/");
+    await expect(page.getByText(T0)).toBeVisible();
+    await page.keyboard.press("u");
+    await expect.poll(() => f.spoken).toContain(ITEM); // the item is playing
+
+    await page.keyboard.press("Space");
+    await expect(page.getByText("revise make the")).toBeVisible();
+    await page.keyboard.press("Space");
+    // while the command is worked out, the transcription shows in the live words' place
+    await expect(
+      page.getByText("Revise: make the sweep slower."),
+    ).toBeVisible();
+    await expect(page.getByText("revise make the")).toHaveCount(0);
+    release();
+    await expect(page.getByRole("status")).toContainText(
+      "Revise on radar PR 14: make the sweep slower. Send?",
+    );
+  } finally {
+    await browser.close();
+  }
+});
+
+test("live text model missing: listening works, the stage panel names the command, the next tap checks again", async ({
+  playwright,
+  baseURL,
+}, testInfo) => {
+  const { page, browser } = await loudMicPage(playwright, baseURL, testInfo);
+  try {
+    const f = await rambleFakes(page, "missing");
+    await page.goto("/");
+    await expect(page.getByText(T0)).toBeVisible();
+    // named on open, before the first tap
+    await page.getByRole("button", { name: /Stages/ }).click();
+    const off = page.getByText(/^Live text is off/);
+    await expect(off).toHaveText(`${LIVE_OFF.message} ${LIVE_OFF.command}`);
+    await page.screenshot({
+      path: ".artifacts/e2e/live-text-off.png",
+      fullPage: true,
+    });
+
+    await page.keyboard.press("Space");
+    await expect(
+      page.getByRole("button", { name: /Stop and draft/ }),
+    ).toBeVisible();
+    // listen for more than two beats of page time: a live pass would have gone by now
+    const now = () => page.evaluate(() => performance.now());
+    const from = await now();
+    await expect.poll(now).toBeGreaterThan(from + 2200);
+    expect(f.livePasses ?? 0).toBe(0); // the page knew from the open: no pass is sent
+    await expect(off).toHaveText(`${LIVE_OFF.message} ${LIVE_OFF.command}`);
+    // no live text area at all, so the screen is laid out as before live text
+    const liveText = page.locator(".ms-live");
+    await expect(liveText).toHaveCount(0);
+    await page.screenshot({
+      path: ".artifacts/e2e/live-text-off-listening.png",
+    });
+
+    // while the ramble is worked on, its transcription isn't shown there either
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    await page.route("**/api/rambles", async (r) => {
+      await held;
+      return r.fallback();
+    });
+    // the owner runs the command; the next listen (here, for the answer to the
+    // read-back) checks again, with no reload
+    f.live = ["drop the"];
+    await page.keyboard.press("Space");
+    await expect(
+      page.getByRole("button", { name: /Start a ramble/ }),
+    ).toBeDisabled();
+    await expect(liveText).toHaveCount(0);
+    await page.screenshot({ path: ".artifacts/e2e/live-text-off-working.png" });
+    release();
+    await expect(
+      page.getByRole("heading", { name: "Ready to file" }),
+    ).toBeVisible();
+    await expect(page.getByText("drop the", { exact: true })).toBeVisible();
+    await expect(off).toHaveCount(0);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("live text slow pass: live text pauses, the final transcription still comes", async ({
+  playwright,
+  baseURL,
+}, testInfo) => {
+  const { page, browser } = await loudMicPage(playwright, baseURL, testInfo);
+  try {
+    const f = await rambleFakes(page, ["smooth the"]);
+    f.liveDelayMs = 1600; // past the 1.5 s limit
+    await page.goto("/");
+    await expect(page.getByText(T0)).toBeVisible();
+
+    await page.keyboard.press("Space");
+    // the slow pass's words still show; then live text pauses for this recording
+    await expect(page.getByText("smooth the", { exact: true })).toBeVisible();
+    // two more beats of page time: a pass that hadn't paused would have started
+    const now = () => page.evaluate(() => performance.now());
+    const from = await now();
+    await expect.poll(now).toBeGreaterThan(from + 2200);
+    expect(f.livePasses).toBe(1);
+
+    await page.keyboard.press("Space");
+    await expect(
+      page.getByRole("heading", { name: "Ready to file" }),
+    ).toBeVisible();
+    expect(f.livePasses).toBe(1);
+  } finally {
+    await browser.close();
+  }
 });
 
 test("whisper missing: the error names the next step", async ({ page }) => {
@@ -806,38 +1064,16 @@ test("Pause motion: new content arrives at once and the drift stops", async ({
   );
 });
 
-// Chromium's default fake microphone can be too quiet to pass the "barely heard"
-// check, so this test launches its own browser with a loud tone as the microphone.
 test("Redo from the keyboard: the redone card arrives and focus comes back to its Redo", async ({
   playwright,
   baseURL,
 }, testInfo) => {
-  const mic = testInfo.outputPath("tone.wav");
-  writeFileSync(mic, tone());
-  const browser = await playwright.chromium.launch({
-    args: [...fakeMediaArgs, `--use-file-for-fake-audio-capture=${mic}`],
-  });
+  const { page, browser, loudest } = await loudMicPage(
+    playwright,
+    baseURL,
+    testInfo,
+  );
   try {
-    const context = await browser.newContext({
-      baseURL,
-      permissions: ["microphone"],
-    });
-    const page = await context.newPage();
-    // Record the loudest input the page's analysers read, so the test can wait
-    // until the microphone has heard the tone instead of sleeping.
-    await page.addInitScript(() => {
-      const read = AnalyserNode.prototype.getFloatTimeDomainData;
-      const w = window as Window & { loudest?: number };
-      w.loudest = 0;
-      AnalyserNode.prototype.getFloatTimeDomainData = function (array) {
-        read.call(this, array);
-        let sum = 0;
-        for (const v of array) sum += v * v;
-        w.loudest = Math.max(w.loudest ?? 0, Math.sqrt(sum / array.length));
-      };
-    });
-    const loudest = () =>
-      page.evaluate(() => (window as Window & { loudest?: number }).loudest);
     const f: Fakes = {
       spoken: [],
       writes: [],

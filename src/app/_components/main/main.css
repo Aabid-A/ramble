@@ -262,6 +262,23 @@
 .ms-hint:empty::before {
   content: "\00a0";
 }
+/* live text: the words heard so far; a word is dimmer until the next pass hears it too.
+   Three lines are held from the first tap, the newest at the bottom, so the controls
+   below never move; older lines are cut off at the top, whole. */
+.ms-live {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: calc(var(--text-read) * var(--leading-body) * 3);
+  max-width: var(--measure);
+  overflow: hidden;
+  font-size: var(--text-read);
+  line-height: var(--leading-body);
+  color: var(--ink);
+}
+.ms-live-new {
+  color: var(--ink-muted);
+}
 .ms-said {
   max-width: var(--measure);
   font-size: var(--text-read);
