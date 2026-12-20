@@ -2,9 +2,11 @@
 // nothing loads until the host is near the viewport; reduced motion, no WebGL or a failed
 // load leave the still in place; frames are drawn only while the host is on screen, the tab
 // is visible, motion is not paused and something is still moving; the buffer is capped at 2x.
-// Two changes: the scene says after each frame whether it is still moving, so a ring at
-// rest draws nothing until invalidate() (a new state, the pointer, a voice); and the canvas
-// may reach past the host (CSS gives it room), so the scene gets both sizes.
+// Three changes: the scene says after each frame whether it is still moving, so a ring at
+// rest draws nothing until invalidate() (a new state, the pointer, a voice); the canvas
+// may reach past the host (CSS gives it room), so the scene gets both sizes; and reduced
+// motion or Pause turned on mid-session hands the place back to the still, whose
+// brightness keeps following the voice, instead of leaving a frozen ring over it.
 
 type Size = { width: number; height: number };
 
@@ -23,7 +25,10 @@ export function mountScene(
   create: (canvas: HTMLCanvasElement) => Promise<Scene>,
   { maxDpr = 2, margin = "200px" } = {},
 ): Mounted {
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const query = matchMedia("(prefers-reduced-motion: reduce)");
+  // Read once here, then only from the change event. Chromium drops the event for a list
+  // whose `matches` was read between the change and the event, as each drawn frame would.
+  let reduced = query.matches;
   const paused = () =>
     document.documentElement.hasAttribute("data-motion-paused");
   let scene: Scene | null = null;
@@ -40,7 +45,7 @@ export function mountScene(
     onScreen &&
     !document.hidden &&
     !paused() &&
-    !reduced.matches &&
+    !reduced &&
     moving;
   function schedule() {
     if (!frame && wanted()) frame = requestAnimationFrame(draw);
@@ -72,7 +77,7 @@ export function mountScene(
     invalidate();
   }
   async function start() {
-    if (scene || starting || dead || reduced.matches) return; // reduced motion: the still is the scene
+    if (scene || starting || dead || reduced) return; // reduced motion: the still is the scene
     starting = true;
     const next = document.createElement("canvas");
     next.setAttribute("aria-hidden", "true"); // the button around it carries the name
@@ -95,7 +100,12 @@ export function mountScene(
     host.append(canvas);
     sizes.observe(host);
     resize();
-    host.setAttribute("data-scene-ready", ""); // CSS fades the canvas in over the still
+    reveal();
+  }
+  /** CSS fades the canvas in over the still while the ring may move, and back out when
+   *  reduced motion or Pause stops it. */
+  function reveal() {
+    if (scene) host.toggleAttribute("data-scene-ready", !reduced && !paused());
   }
   function destroy() {
     dead = true;
@@ -106,15 +116,17 @@ export function mountScene(
     sizes.disconnect();
     attrs.disconnect();
     document.removeEventListener("visibilitychange", schedule);
-    reduced.removeEventListener("change", motionChanged);
+    query.removeEventListener("change", motionChanged);
     scene?.dispose();
     canvas?.remove();
     host.removeAttribute("data-scene-ready");
     scene = null;
     canvas = null;
   }
-  function motionChanged() {
+  function motionChanged(e: MediaQueryListEvent) {
+    reduced = e.matches;
     void start();
+    reveal();
     last = 0;
     invalidate();
   }
@@ -132,6 +144,7 @@ export function mountScene(
   });
   const sizes = new ResizeObserver(() => resize());
   const attrs = new MutationObserver(() => {
+    reveal();
     last = 0;
     schedule();
   });
@@ -142,7 +155,7 @@ export function mountScene(
     attributeFilter: ["data-motion-paused"],
   });
   document.addEventListener("visibilitychange", schedule);
-  reduced.addEventListener("change", motionChanged);
+  query.addEventListener("change", motionChanged);
 
   return { invalidate, destroy };
 }

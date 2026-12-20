@@ -1,8 +1,11 @@
 // startRecording's "Can't hear you yet" wiring, with a scripted microphone: the 100 ms
 // timer, which input counts as a voice, and the hint clearing when the recording ends.
+// Then createSpeaker's level against the microphone's, with scripted speech.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { startRecording } from "./audio";
+import { readLevel, type Level } from "../voice-visual/level";
+
+import { createSpeaker, startRecording } from "./audio";
 
 /** The microphone's RMS at a time in ms since the recording started. */
 let mic: (ms: number) => number = () => 0;
@@ -11,15 +14,34 @@ let started = 0;
 class FakeAnalyser {
   fftSize = 256;
   connect() {}
+  disconnect() {}
   getFloatTimeDomainData(out: Float32Array) {
     out.fill(mic(performance.now() - started));
   }
 }
 
+const node = () => ({ connect() {}, disconnect() {} });
+
 class FakeContext {
+  state = "running";
+  destination = node();
+  resume = () => Promise.resolve();
   createAnalyser = () => new FakeAnalyser();
-  createMediaStreamSource = () => ({ connect() {} });
+  createMediaStreamSource = node;
+  createMediaElementSource = node;
   close = () => Promise.resolve();
+}
+
+/** Ramble's speech: plays until the test ends it. */
+class FakeAudio {
+  src: string;
+  onended: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(src: string) {
+    this.src = src;
+  }
+  play = () => Promise.resolve();
+  pause() {}
 }
 
 class FakeRecorder {
@@ -59,6 +81,15 @@ beforeEach(() => {
   });
   vi.stubGlobal("AudioContext", FakeContext);
   vi.stubGlobal("MediaRecorder", FakeRecorder);
+  vi.stubGlobal("Audio", FakeAudio);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => Promise.resolve({ ok: true, blob: () => new Blob() })),
+  );
+  vi.stubGlobal("URL", {
+    createObjectURL: () => "blob:",
+    revokeObjectURL() {},
+  });
 });
 
 afterEach(() => {
@@ -118,5 +149,81 @@ describe("startRecording's silence hint", () => {
     // and the timer is gone: nothing more arrives
     vi.advanceTimersByTime(5000);
     expect(cancelled.hints).toEqual([true, false]);
+  });
+});
+
+describe("Ramble's speech against the microphone", () => {
+  const FRAME_MS = 16;
+  /** Syllables 180 ms on, 120 ms off at `voice` RMS, with `gap` between them. */
+  const syllables = (voice: number, gap: number) => (ms: number) =>
+    ms % 300 < 180 ? voice : gap;
+
+  /** The visual's level every frame for `ms`: what the scene reads. */
+  function frames(ms: number) {
+    const out: Level[] = [];
+    for (let t = 0; t < ms; t += FRAME_MS) {
+      vi.advanceTimersByTime(FRAME_MS);
+      out.push(readLevel());
+    }
+    return out;
+  }
+
+  /** Each syllable's top and the middle of each gap, from the fourth syllable. */
+  function beats(levels: Level[], read: (l: Level) => number) {
+    const at = (ms: number) => Math.round(ms / FRAME_MS) - 1; // frame k reads at (k + 1) frames
+    const tops: number[] = [];
+    const gaps: number[] = [];
+    for (let beat = 900; beat + 300 <= levels.length * FRAME_MS; beat += 300) {
+      tops.push(Math.max(...levels.slice(at(beat), at(beat + 180)).map(read)));
+      gaps.push(read(levels[at(beat + 240)]));
+    }
+    return { tops, gaps };
+  }
+
+  const pulse = (l: Level) => l.pulse;
+  const loud = (l: Level) => l.loud;
+  const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+  async function speaker() {
+    const s = createSpeaker();
+    void s.say("One sentence.");
+    await vi.advanceTimersByTimeAsync(0); // fetch, blob and the audio graph
+    started = performance.now();
+    const levels = frames(4000);
+    s.stop();
+    return levels;
+  }
+
+  async function microphone() {
+    const { recording } = await record();
+    const levels = frames(4000);
+    recording.cancel();
+    return levels;
+  }
+
+  it("pulses with syllables through digital-silence gaps, as the microphone does over hiss", async () => {
+    // synthesised speech has no room: between syllables the samples are exactly 0
+    mic = syllables(0.015, 0);
+    const spoken = await speaker();
+    mic = syllables(0.015, 0.0004); // the same voice through quiet AirPods
+    const heard = await microphone();
+
+    for (const levels of [spoken, heard]) {
+      const { tops, gaps } = beats(levels, pulse);
+      expect(Math.min(...tops)).toBeGreaterThan(0.9);
+      expect(Math.max(...gaps)).toBeLessThan(0.1);
+    }
+    const said = beats(spoken, loud);
+    const mike = beats(heard, loud);
+    expect(Math.abs(mean(said.tops) - mean(mike.tops))).toBeLessThan(0.1);
+    expect(Math.max(...said.gaps)).toBeLessThan(0.1);
+  });
+
+  it("reads louder speech louder, as the microphone does", async () => {
+    mic = syllables(0.005, 0);
+    const soft = beats(await speaker(), loud).tops;
+    mic = syllables(0.05, 0);
+    const raised = beats(await speaker(), loud).tops;
+    expect(mean(raised) - mean(soft)).toBeGreaterThan(0.3);
   });
 });

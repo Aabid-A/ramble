@@ -67,13 +67,18 @@ type Meter = {
   next(rms: number, dt: number): Level;
 };
 
-/** An adaptive level: learns the floor and peak of whatever input it is fed. */
-export function adaptiveLevel(): Meter {
+/** A quiet room's hiss, -68 dB: the room Ramble's own speech is given. */
+const QUIET_ROOM_RMS = 4e-4;
+
+/** An adaptive level: learns the floor and peak of whatever input it is fed. Digital
+ *  silence teaches it nothing, unless `silence` names the RMS it stands for. */
+export function adaptiveLevel({ silence }: { silence?: number } = {}): Meter {
   let floor: number | null = null;
   let peak = 0;
   return {
-    next(rms, dt) {
-      if (rms < DEAD_RMS) return SILENT;
+    next(input, dt) {
+      const rms = input < DEAD_RMS ? silence : input;
+      if (rms === undefined) return SILENT;
       const now = db(rms);
       if (floor === null) {
         // The first sound may be noise or a word, so it is only the loudest heard yet.
@@ -98,6 +103,12 @@ export function adaptiveLevel(): Meter {
     },
   };
 }
+
+/** The level of Ramble's own speech. Synthesised speech has no room noise: between words
+ *  its samples are exactly 0, so a meter that ignores digital silence would learn its
+ *  floor from the speech itself and read it as noise. Here that silence counts as a quiet
+ *  room, so the speech reads as the owner's voice does through a quiet headset. */
+export const speechLevel = () => adaptiveLevel({ silence: QUIET_ROOM_RMS });
 
 /** The adaptive level of an analyser's latest samples. Pass a meter to keep what it has
  *  learned across sources, as Ramble's speech does from one sentence to the next. */
