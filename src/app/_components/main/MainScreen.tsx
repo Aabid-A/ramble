@@ -39,6 +39,7 @@ import {
 import { useHologram } from "../voice-visual/useHologram";
 import { VoiceVisual } from "../voice-visual/VoiceVisual";
 import type { RambleEvent } from "./api";
+import { expectedWords } from "./expected";
 
 type Phase = "idle" | "listening" | "working" | "speaking";
 
@@ -47,31 +48,7 @@ type Purpose =
   | { kind: "ramble" }
   | { kind: "update" }
   | { kind: "reply"; action: ReplyAction; item: Item; request: ReplyRequest }
-  | { kind: "ramble-answer"; prefix?: string };
-
-/** The words a spoken answer is expected to use, to bias the transcription. */
-function expectedWords(p: Purpose, repos: Repo[] | null): string[] {
-  switch (p.kind) {
-    case "update":
-      return [
-        "next",
-        "repeat",
-        "reply",
-        "revise",
-        "approve",
-        "unblock",
-        "drop",
-        "yes",
-        "no",
-      ];
-    case "reply":
-      return ["yes", "no", "send", "change"];
-    case "ramble-answer":
-      return ["yes", "no", "drop", "redo", ...(repos ?? []).map((r) => r.name)];
-    default:
-      return [];
-  }
-}
+  | { kind: "ramble-answer"; prefix?: string; question?: string };
 
 /** Read outside the component body: the lint rules treat the clock as impure there. */
 const now = () => performance.now();
@@ -222,8 +199,11 @@ export function MainScreen() {
 
   /** Speaks a read-back or question, then listens for the answer. */
   const ask = async (text: string, next: Purpose) => {
-    answer.current = next;
-    if (await say(text)) await listen(next);
+    // a drafts answer remembers its question, so only the repos it offered bias the hearing
+    const asked =
+      next.kind === "ramble-answer" ? { ...next, question: text } : next;
+    answer.current = asked;
+    if (await say(text)) await listen(asked);
   };
 
   const listen = async (next: Purpose) => {
@@ -266,7 +246,13 @@ export function MainScreen() {
     try {
       if (p.kind === "ramble") return await runRamble(audio);
       setLabel("Transcribing");
-      const text = await hear(audio, expectedWords(p, repos));
+      const text = await hear(
+        audio,
+        expectedWords(
+          p,
+          (repos ?? []).map((r) => r.name),
+        ),
+      );
       if (text === null) return;
       if (p.kind === "update") return await onUpdateCommand(text);
       if (p.kind === "reply") return await onReplyAnswer(text, p);

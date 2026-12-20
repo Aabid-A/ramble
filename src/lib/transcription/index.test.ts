@@ -69,8 +69,10 @@ describe("answer prompt", () => {
   it("lists the expected words and repo names first", () => {
     const prompt = buildPrompt(vocabulary, ["yes", "no", "ramble-web"]);
     expect(prompt).toContain("The answer is one of:");
-    expect(prompt.indexOf("yes,")).toBeLessThan(prompt.indexOf("Herdr"));
-    expect(prompt).toContain("ramble-web,");
+    expect(prompt).toContain("The answer is one of: yes, no, ramble-web.");
+    expect(prompt.indexOf("ramble-web")).toBeLessThan(prompt.indexOf("Herdr"));
+    // the general vocabulary follows, set apart from the answers
+    expect(prompt.indexOf("Also:")).toBeLessThan(prompt.indexOf("Herdr"));
   });
 
   it("is passed to whisper when an answer is expected", async () => {

@@ -16,7 +16,14 @@ export function isBluetooth(label: string): boolean {
   return BLUETOOTH.test(label);
 }
 
-/** The Mac's own microphone: the first input that isn't Bluetooth, virtual or aggregate. */
+/** The inputs worth offering: Chrome's "default" and "communications" entries repeat a real one. */
+export function realInputs(inputs: Input[]): Input[] {
+  return inputs.filter(
+    (i) => i.deviceId !== "default" && i.deviceId !== "communications",
+  );
+}
+
+/** The Mac's own microphone: the first input whose label names a built-in mic or a Mac. */
 function builtIn(inputs: Input[]): Input | undefined {
   return inputs.find((i) =>
     /built-in|macbook|imac|mac (mini|studio)/i.test(i.label),
@@ -32,9 +39,7 @@ export function chooseInput(
   saved: string | null,
   defaultLabel: string | null,
 ): Input | null {
-  const real = inputs.filter(
-    (i) => i.deviceId !== "default" && i.deviceId !== "communications",
-  );
+  const real = realInputs(inputs);
   const mine = saved === null ? undefined : real.find((i) => i.label === saved);
   if (mine) return mine;
   if (defaultLabel !== null && isBluetooth(defaultLabel)) {

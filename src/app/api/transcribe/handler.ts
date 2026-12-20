@@ -24,7 +24,8 @@ export async function handleTranscribe(
     }
 
     const vocabulary = await readVocabulary();
-    // ?expect=yes,no,drop: the words an answer is expected to be made of
+    // ?expect=yes,no,drop: the words an answer is expected to be made of. The prompt
+    // holds 600 characters, so more than 40 words could never fit anyway.
     const expected = (url.searchParams.get("expect") ?? "")
       .split(",")
       .map((w) => w.trim())

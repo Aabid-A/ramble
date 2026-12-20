@@ -81,19 +81,24 @@ export function buildPrompt(
   vocabulary: VocabularyWords,
   expected: readonly string[] = [],
 ): string {
-  const words = [
-    ...expected,
+  const clean = (list: readonly string[]) => [
+    ...new Set(list.map((w) => w.trim()).filter(Boolean)),
+  ];
+  const answers = clean(expected);
+  const answerSet = new Set(answers);
+  const vocab = clean([
     ...Object.values(vocabulary.corrections),
     ...Object.keys(vocabulary.nicknames),
     ...Object.values(vocabulary.nicknames),
     ...vocabulary.seeds,
-  ];
-  const unique = [...new Set(words.map((w) => w.trim()).filter(Boolean))];
-  let prompt =
-    expected.length > 0
-      ? `Ramble, GitHub issues and repos. The answer is one of:`
-      : "Ramble, GitHub issues and repos.";
-  for (const word of unique) {
+  ]).filter((w) => !answerSet.has(w));
+  let prompt = "Ramble, GitHub issues and repos.";
+  // the expected answers sit apart from the general vocabulary, which follows them
+  if (answers.length > 0) {
+    const next = `${prompt} The answer is one of: ${answers.join(", ")}.`;
+    if (next.length <= maxPromptChars) prompt = `${next} Also:`;
+  }
+  for (const word of vocab) {
     const next = `${prompt} ${word},`;
     if (next.length > maxPromptChars) break;
     prompt = next;
@@ -128,7 +133,7 @@ export function whisperArgs(
 }
 
 /** A recording shorter than this is padded with silence: whisper misses very short clips. */
-export const minAudioSeconds = 1.5;
+const minAudioSeconds = 1.5;
 
 export function ffmpegArgs(input: string, wavPath: string): string[] {
   const rate = ["-ar", "16000", "-ac", "1"];
