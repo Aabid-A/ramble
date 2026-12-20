@@ -690,7 +690,11 @@ export function MainScreen() {
     interrupt();
     setLabel("");
     setPhase("working");
-    void onRambleAnswer(`drop ${n}`).catch(fail);
+    const question = rambleRef.current?.say;
+    void onRambleAnswer(`drop ${n}`, {
+      kind: "ramble-answer",
+      ...(question === undefined ? {} : { question }),
+    }).catch(fail);
   };
 
   const redoDraft = (n: number) => {

@@ -2,10 +2,11 @@ import { NUMBER_HOMOPHONES, NUMBER_WORDS } from "@/lib/spoken-numbers";
 
 import { resolveRepo } from "./repo-names";
 import type { Command, ParseContext, ParseResult, Target } from "./types";
-import { ANSWER_VERBS, BARE } from "./words";
+import { ANSWER_VERBS, BARE, TARGET_VERBS } from "./words";
 
 export const DIDNT_GET_THAT = "I didn't get that. Say next, repeat, or reply.";
 
+const [APPROVE, OPTION] = TARGET_VERBS;
 const NUM = `(?:\\d+|${Object.keys(NUMBER_WORDS).join("|")})`;
 // Where a number is expected, "to" and "for" are heard for 2 and 4. Only in the
 // first place of a list, so "file one to three" isn't read as 1, 2, 3.
@@ -81,14 +82,14 @@ function matchCommand(heard: string, repo: RepoOf): Command | null {
     return at && { kind: "tell-more", target: at };
   }
 
-  const approve = withTarget(`approve(?:\\s+(${TARGET}))?`);
+  const approve = withTarget(`${APPROVE}(?:\\s+(${TARGET}))?`);
   if (approve) {
     const at = target(approve[1], repo);
     return at && { kind: "approve", target: at };
   }
 
   const option = withTarget(
-    `option\\s+([a-z]|\\d+|${Object.keys(NUMBER_WORDS).join("|")})(?:\\s+(?:on|for)\\s+(${TARGET}))?`,
+    `${OPTION}\\s+([a-z]|\\d+|${Object.keys(NUMBER_WORDS).join("|")})(?:\\s+(?:on|for)\\s+(${TARGET}))?`,
   );
   if (option?.[1]) {
     const at = target(option[2], repo);

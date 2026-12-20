@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { UPDATE_WORDS } from "@/lib/commands/words";
+import { parseCommand } from "@/lib/commands/parse";
+import { ANSWER_VERBS, BARE, TARGET_VERBS } from "@/lib/commands/words";
 import { NUMBER_WORDS } from "@/lib/spoken-numbers";
 
 import { expectedWords, stillOpen } from "./expected";
@@ -21,9 +22,38 @@ describe("expectedWords", () => {
 
   it("uses the update parser's own words for an update answer", () => {
     const words = expectedWords({ kind: "update" }, []);
-    expect(words).toEqual(UPDATE_WORDS);
-    for (const w of ["next", "repeat", "reply", "revise", "approve"]) {
+    const oneWord = Object.keys(BARE).filter((k) => !k.includes(" "));
+    for (const w of [
+      ...oneWord,
+      ...ANSWER_VERBS,
+      ...TARGET_VERBS,
+      ...Object.keys(NUMBER_WORDS),
+    ]) {
       expect(words).toContain(w);
+    }
+  });
+
+  it("offers every word of the update commands the parser accepts", () => {
+    const words = new Set(expectedWords({ kind: "update" }, []));
+    const said = [
+      "approve number three",
+      "option two on number three",
+      "reply to number four: ok",
+      "next",
+      "repeat",
+    ];
+    for (const text of said) {
+      const parsed = parseCommand(text, {
+        repos: [],
+        nicknames: {},
+        duringUpdate: true,
+      });
+      expect(["ramble", "unrecognised"], text).not.toContain(parsed.kind);
+      const head = text.split(":")[0] ?? text;
+      for (const w of head.split(/\s+/)) {
+        if (["to", "on", "number"].includes(w)) continue;
+        expect(words.has(w), `${w} in "${text}"`).toBe(true);
+      }
     }
   });
 

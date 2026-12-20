@@ -61,7 +61,9 @@ describe("micName", () => {
     expect(micName("MacBook Pro Microphone (Built-in)")).toBe(
       "MacBook Pro Microphone",
     );
-    expect(micName("Default - AirPods Pro (Bluetooth)")).toBe("AirPods Pro");
+    expect(micName("AirPods Pro (Bluetooth)")).toBe("AirPods Pro");
+    expect(micName("USB Mic (1)")).toBe("USB Mic (1)");
+    expect(micName("USB Mic (2)")).toBe("USB Mic (2)");
     expect(micName("USB Mic (05ac:8103)")).toBe("USB Mic");
     expect(micName("Studio Mic")).toBe("Studio Mic");
   });

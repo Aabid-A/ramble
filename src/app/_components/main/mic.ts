@@ -61,7 +61,10 @@ export function cleanLabel(label: string): string {
   return label.replace(/^(default|communications) - /i, "");
 }
 
-/** The name to show: without the "(Built-in)" or "(05ac:8103)" Chrome adds. */
+/** Suffixes Chrome adds to a device label: "(Built-in)", "(Bluetooth)", "(05ac:8103)". */
+const CHROME_SUFFIX = /\s*\((?:built-in|bluetooth|[0-9a-f]{4}:[0-9a-f]{4})\)$/i;
+
+/** The name to show, from a label already through `cleanLabel`. */
 export function micName(label: string): string {
-  return cleanLabel(label).replace(/\s*\([^()]*\)$/, "") || label;
+  return label.replace(CHROME_SUFFIX, "") || label;
 }
