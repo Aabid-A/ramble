@@ -46,7 +46,7 @@ void main() {
   float w = uSpeak * wave;
   x1 *= 1.0 + push + 0.55 * w;
   z1 *= 1.0 + push + 0.55 * w;
-  float R = (1.0 + x1 + uAmp * 0.05 * sin(9.0 * u + 4.0 * uT) + 0.07 * w) * (1.0 - 0.14 * uThink) * (1.0 - 0.32 * uSplit) * (1.0 + 0.1 * uGlow);
+  float R = (1.0 + x1 + uAmp * 0.05 * sin(9.0 * u + 4.0 * uT) + 0.07 * w) * (1.0 - 0.14 * uThink) * (1.0 - 0.32 * uSplit) * (1.0 + 0.06 * uGlow);
   vec3 p = vec3(R * cos(u), R * sin(u), z1);
 
   // the camera: spin round the ring's axis, tilt, then the yaw the pointer steers
