@@ -6,7 +6,7 @@ import { useEffect, useRef } from "react";
 
 import type { VisualState } from "./forms";
 import { Hologram } from "./Hologram";
-import type { Holo } from "./hologram";
+import type { Holo } from "./hologram-beats";
 import { mountScene } from "./lifecycle";
 import { PauseMotion } from "./PauseMotion";
 import type { VoiceScene } from "./scene";

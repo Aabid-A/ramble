@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import type { RambleEvent } from "@/lib/rambles";
 
-import { BEAT_MS, FAST_MS, HOLD_MS, pace, type Holo } from "./hologram";
+import { BEAT_MS, FAST_MS, HOLD_MS, pace, type Holo } from "./hologram-beats";
 import { createPlayer } from "./player";
 
 beforeEach(() => vi.useFakeTimers());

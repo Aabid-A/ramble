@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 
 import type { RambleEvent } from "@/lib/rambles";
 
-import type { Holo } from "./hologram";
+import type { Holo } from "./hologram-beats";
 import { createPlayer } from "./player";
 
 export function useHologram() {
