@@ -1,6 +1,7 @@
 // The small pieces around the voice visual: repo strip, stats line, stage
 // panel, the update list and the drafts under review.
 import type { Item, Ramble, Repo, Update } from "./api";
+import { draftKeys, staggerSlot } from "./arrive";
 
 const shortName = (repo: string) => repo.split("/").pop() ?? repo;
 
@@ -132,7 +133,10 @@ export function UpdateList({
               {items.map((item) => (
                 <li
                   key={item.sentence}
-                  className="ms-item"
+                  className="ms-item ms-arrive"
+                  // Counted across the whole update, not within the part: items
+                  // come sorted by part, so the lines cascade in reading order.
+                  data-order={staggerSlot(update.items.indexOf(item))}
                   aria-current={item === playing ? "true" : undefined}
                 >
                   {"url" in item ? (
@@ -175,15 +179,22 @@ export function DraftsPanel({
 }) {
   const pending = ramble.drafts.filter((d) => d.status === "pending").length;
   const capped = ramble.drafts.length >= 5 && ramble.segments.length > 5;
+  const keys = draftKeys(ramble.drafts);
   return (
     <section className="ms-panel ms-review" aria-labelledby="review-title">
-      <p className="label">
+      <p className="label ms-arrive">
         {ramble.drafts.length} {ramble.drafts.length === 1 ? "draft" : "drafts"}
       </p>
-      <h2 id="review-title" className="ms-review-title">
+      <h2
+        id="review-title"
+        key={pending === 0 ? "filed" : "ready"}
+        className="ms-review-title ms-arrive"
+      >
         {pending === 0 ? "Filed" : "Ready to file"}
       </h2>
-      <p className="ms-quote">“{ramble.say}”</p>
+      <p key={ramble.say} className="ms-quote ms-arrive" data-order={1}>
+        “{ramble.say}”
+      </p>
       {capped && (
         <p className="ms-muted">
           I kept 5 drafts. Say the rest again after filing.
@@ -191,7 +202,11 @@ export function DraftsPanel({
       )}
       <ol className="ms-drafts">
         {ramble.drafts.map((d, i) => (
-          <li key={i} className="ms-draft">
+          <li
+            key={keys[i]}
+            className="ms-draft ms-arrive"
+            data-order={staggerSlot(i + 2)}
+          >
             <div className="label ms-draft-meta">
               <span>
                 {i + 1} ·{" "}
@@ -207,6 +222,7 @@ export function DraftsPanel({
                     disabled={busy}
                     onClick={() => onRedo(i + 1)}
                     aria-label={`Redo draft ${i + 1}`}
+                    data-same-control
                   >
                     Redo
                   </button>
@@ -238,7 +254,10 @@ export function DraftsPanel({
         ))}
       </ol>
       {pending > 0 && (
-        <div className="ms-file">
+        <div
+          className="ms-file ms-arrive"
+          data-order={staggerSlot(ramble.drafts.length + 2)}
+        >
           <button
             type="button"
             className="ms-button ms-primary"

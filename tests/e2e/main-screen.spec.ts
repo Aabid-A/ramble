@@ -1,9 +1,19 @@
 // The main screen end to end: the real page and its audio in Chromium, a fake
 // microphone, and the routes faked where they would call gh, whisper, `say` and
 // the model. Each test records what Ramble spoke and what it asked GitHub to do.
-import { expect, test, type Page, type Route } from "@playwright/test";
+import { writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { wav } from "./wav";
+import {
+  expect,
+  test,
+  type Page,
+  type Request,
+  type Route,
+} from "@playwright/test";
+
+import { tone, wav } from "./wav";
 
 const T0 = "Since 07:40 yesterday: 1 need you, 0 in flight, 0 done.";
 const ITEM = "1. radar: PR 14, 'Sweep', is waiting for your review.";
@@ -97,6 +107,14 @@ type Fakes = {
   unheard?: string;
 };
 
+/** One string field of a request's JSON body, or "" when it isn't there. */
+function field(req: Request, name: string): string {
+  const body: unknown = req.postDataJSON();
+  if (typeof body !== "object" || body === null) return "";
+  const value: unknown = Object.getOwnPropertyDescriptor(body, name)?.value;
+  return typeof value === "string" ? value : "";
+}
+
 async function fake(page: Page, f: Fakes) {
   const json = (route: Route, body: unknown) => route.fulfill({ json: body });
   await page.route("**/api/repos**", (r) => json(r, { repos }));
@@ -106,8 +124,7 @@ async function fake(page: Page, f: Fakes) {
     return r.fulfill({ status: 204 });
   });
   await page.route("**/api/speech", (r) => {
-    const sentence = (r.request().postDataJSON() as { sentence: string })
-      .sentence;
+    const sentence = field(r.request(), "sentence");
     f.spoken.push(sentence);
     if (sentence === f.hold) return; // never answered: Space stops it
     return r.fulfill({ body: wav(), contentType: "audio/wav" });
@@ -121,7 +138,7 @@ async function fake(page: Page, f: Fakes) {
     const req = r.request();
     if (req.method() === "GET") return json(r, { ramble: null });
     if (req.headers()["content-type"]?.startsWith("application/json")) {
-      const { text } = req.postDataJSON() as { text: string };
+      const text = field(req, "text");
       f.writes.push({ ramble: text });
       if (text === f.unheard)
         return json(r, { say: `I didn't get that. ${READ_BACK}`, ramble });
@@ -148,7 +165,7 @@ async function fake(page: Page, f: Fakes) {
     });
   });
   await page.route("**/api/commands", (r) => {
-    const { text } = r.request().postDataJSON() as { text: string };
+    const text = field(r.request(), "text");
     if (text === "yes") return json(r, { command: { kind: "yes" } });
     return json(r, {
       command: {
@@ -160,8 +177,7 @@ async function fake(page: Page, f: Fakes) {
     });
   });
   await page.route("**/api/replies", async (r) => {
-    const body = r.request().postDataJSON() as { step: string };
-    if (body.step === "prepare") {
+    if (field(r.request(), "step") === "prepare") {
       await f.prepareGate;
       return json(r, {
         ok: true,
@@ -175,7 +191,7 @@ async function fake(page: Page, f: Fakes) {
         say: "Revise on radar PR 14: make the sweep slower. Send?",
       });
     }
-    f.writes.push({ reply: body });
+    f.writes.push({ reply: r.request().postDataJSON() });
     return json(r, { say: "Sent." });
   });
 }
@@ -408,8 +424,7 @@ test("Esc while a reply is prepared: nothing spoken, nothing sent", async ({
   await expect(page.getByRole("status")).toContainText("Listening");
   const prepare = page.waitForRequest(
     (req) =>
-      req.url().endsWith("/api/replies") &&
-      (req.postDataJSON() as { step: string }).step === "prepare",
+      req.url().endsWith("/api/replies") && field(req, "step") === "prepare",
   );
   await page.keyboard.press("Space");
   await prepare;
@@ -481,15 +496,12 @@ test("repo strip: mute, watch again and focus, each saved at once", async ({
   const posted: unknown[] = [];
   await page.route("**/api/repos**", (r) => {
     if (r.request().method() === "POST") {
-      const body = r.request().postDataJSON() as {
-        action: string;
-        repo: string;
-      };
-      posted.push(body);
-      const row = state.find((x) => x.fullName === body.repo);
-      if (row && body.action === "mute") row.muted = true;
-      if (row && body.action === "watch") row.muted = false;
-      if (row && body.action === "focus") row.focused = !row.focused;
+      const action = field(r.request(), "action");
+      posted.push(r.request().postDataJSON());
+      const row = state.find((x) => x.fullName === field(r.request(), "repo"));
+      if (row && action === "mute") row.muted = true;
+      if (row && action === "watch") row.muted = false;
+      if (row && action === "focus") row.focused = !row.focused;
     }
     return json(r, { repos: state });
   });
@@ -593,4 +605,290 @@ test("focus change gathers the update again and the count follows", async ({
   await expect(page.locator(".ms-count")).toHaveText(
     "Since 07:40 yesterday: 2 need you.",
   );
+});
+
+/** The running CSS animation on the element, as the page reports it. */
+const arrival = (page: Page, selector: string) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((el) => {
+      const css = getComputedStyle(el);
+      const root = getComputedStyle(document.documentElement);
+      // the token, resolved the way the browser writes a curve
+      const probe = document.createElement("i");
+      probe.style.animationTimingFunction = "var(--ease-out)";
+      document.body.append(probe);
+      const easeOut = getComputedStyle(probe).animationTimingFunction;
+      probe.remove();
+      return {
+        name: css.animationName,
+        ms: parseFloat(css.animationDuration) * 1000,
+        sharedEasing: css.animationTimingFunction === easeOut,
+        risePx: parseFloat(root.getPropertyValue("--rise")),
+        travels: el
+          .getAnimations()
+          .some((a) =>
+            a.effect instanceof KeyframeEffect
+              ? a.effect.getKeyframes().some((k) => k.translate || k.transform)
+              : false,
+          ),
+      };
+    });
+
+test("state changes fade and rise in; the drift idles behind and holds while hidden", async ({
+  page,
+}) => {
+  const f: Fakes = {
+    spoken: [],
+    writes: [],
+    heard: [],
+    rambleStream: [],
+    hold: ITEM,
+  };
+  await fake(page, f);
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
+
+  // The drift: a few faint motes, one declared ambient region, looping slowly.
+  const drift = page.locator('.ms-drift[data-motion="ambient"]');
+  await expect(drift).toHaveAttribute("aria-hidden", "true");
+  const motes = await drift.locator(".ms-mote").evaluateAll((els) =>
+    els.map((el) => {
+      const css = getComputedStyle(el);
+      return {
+        opacity: parseFloat(css.opacity),
+        loops: css.animationIterationCount,
+        ms: parseFloat(css.animationDuration) * 1000,
+        state: css.animationPlayState,
+      };
+    }),
+  );
+  expect(motes.length).toBeGreaterThanOrEqual(3);
+  expect(motes.length).toBeLessThanOrEqual(10);
+  for (const m of motes) {
+    expect(m.opacity).toBeLessThan(0.1);
+    expect(m.loops).toBe("infinite");
+    expect(m.ms).toBeGreaterThanOrEqual(20_000);
+    expect(m.state).toBe("running");
+  }
+
+  // A hidden tab holds the motes still; back in view, they go on.
+  const setHidden = (hidden: boolean) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, "hidden", {
+        configurable: true,
+        get: () => hidden,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    }, hidden);
+  const playState = () =>
+    drift
+      .locator(".ms-mote")
+      .first()
+      .evaluate((el) => getComputedStyle(el).animationPlayState);
+  await setHidden(true);
+  await expect.poll(playState).toBe("paused");
+  await setHidden(false);
+  await expect.poll(playState).toBe("running");
+
+  // The update: its lines arrive, and only the one being spoken is bright.
+  await page.keyboard.press("u");
+  const playing = page.locator('li[aria-current="true"]');
+  await expect(playing).toContainText("radar: PR 14");
+  expect((await arrival(page, ".ms-item")).name).toBe("ms-arrive");
+  expect((await arrival(page, ".ms-said")).name).toBe("ms-arrive");
+  const dims = await page.locator(".ms-item").evaluateAll((els) =>
+    els.map((el) => ({
+      current: el.getAttribute("aria-current") === "true",
+      color: getComputedStyle(el).color,
+      fades: getComputedStyle(el).transitionProperty.includes("color"),
+      fadeMs: parseFloat(getComputedStyle(el).transitionDuration) * 1000,
+    })),
+  );
+  expect(dims.filter((d) => d.current)).toHaveLength(1);
+  expect(dims.every((d) => d.fades && d.fadeMs === 300)).toBe(true);
+  const bright = dims.find((d) => d.current)!.color;
+  expect(dims.filter((d) => d.color === bright)).toHaveLength(1);
+  await page.keyboard.press("Escape");
+
+  // The status line rises in on each change, on the shared curve.
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("status")).toContainText("Listening");
+  const state = await arrival(page, ".ms-state");
+  expect(state.name).toBe("ms-arrive");
+  expect(state.ms).toBeGreaterThanOrEqual(300);
+  expect(state.ms).toBeLessThanOrEqual(500);
+  expect(state.sharedEasing).toBe(true);
+  expect(state.risePx).toBeGreaterThanOrEqual(8);
+  expect(state.risePx).toBeLessThanOrEqual(12);
+  await page.keyboard.press("Escape");
+});
+
+test("reduced motion: changes cross-fade in place and the drift is gone", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const f: Fakes = { spoken: [], writes: [], heard: [], rambleStream: [] };
+  await fake(page, f);
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
+  await expect(page.locator(".ms-drift")).toBeHidden();
+
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("status")).toContainText("Listening");
+  const state = await arrival(page, ".ms-state");
+  expect(state.name).toBe("ms-appear"); // opacity only: nothing travels
+  expect(state.ms).toBeGreaterThan(0);
+  expect(state.travels).toBe(false);
+});
+
+test("drafts kept from last time arrive one after another", async ({
+  page,
+}) => {
+  const f: Fakes = { spoken: [], writes: [], heard: [], rambleStream: [] };
+  await fake(page, f);
+  await page.route("**/api/rambles", (r) => r.fulfill({ json: { ramble } }));
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Ready to file" }),
+  ).toBeVisible();
+  const cards = await page.locator(".ms-draft").evaluateAll((els) =>
+    els.map((el) => {
+      const css = getComputedStyle(el);
+      return {
+        name: css.animationName,
+        delay: parseFloat(css.animationDelay),
+      };
+    }),
+  );
+  expect(cards.map((c) => c.name)).toEqual(["ms-arrive", "ms-arrive"]);
+  expect(cards[1]!.delay).toBeGreaterThan(cards[0]!.delay);
+  expect((await arrival(page, ".ms-review-title")).name).toBe("ms-arrive");
+});
+
+test("Pause motion: new content arrives at once and the drift stops", async ({
+  page,
+}) => {
+  const f: Fakes = { spoken: [], writes: [], heard: [], rambleStream: [] };
+  await fake(page, f);
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
+  await page.getByRole("button", { name: "Pause motion" }).click();
+
+  await page.keyboard.press("Space");
+  await expect(page.locator(".ms-state")).toHaveText("Listening");
+  // a frozen arrival would leave the line at opacity 0
+  await expect(page.locator(".ms-state")).toHaveCSS("opacity", "1");
+  await expect(page.locator(".ms-mote").first()).toHaveCSS(
+    "animation-play-state",
+    "paused",
+  );
+});
+
+// Chromium's default fake microphone can be too quiet to pass the "barely heard"
+// check, so this test launches its own browser with a loud tone as the microphone.
+test("Redo from the keyboard: the redone card arrives and focus comes back to its Redo", async ({
+  playwright,
+  baseURL,
+}) => {
+  const mic = join(tmpdir(), "ramble-e2e-tone.wav");
+  writeFileSync(mic, tone());
+  const browser = await playwright.chromium.launch({
+    args: [
+      "--use-fake-ui-for-media-stream",
+      "--use-fake-device-for-media-stream",
+      `--use-file-for-fake-audio-capture=${mic}`,
+      "--autoplay-policy=no-user-gesture-required",
+    ],
+  });
+  try {
+    const context = await browser.newContext({
+      baseURL,
+      permissions: ["microphone"],
+    });
+    const page = await context.newPage();
+    const f: Fakes = {
+      spoken: [],
+      writes: [],
+      heard: ["make it shorter"],
+      rambleStream: [],
+    };
+    await fake(page, f);
+    const redone = {
+      ...ramble,
+      drafts: [draft("me/airmouse", "Smooth the cursor"), ramble.drafts[1]],
+    };
+    await page.route("**/api/rambles", (r) => {
+      if (r.request().method() === "GET")
+        return r.fulfill({ json: { ramble } });
+      f.writes.push({
+        ramble: field(r.request(), "text"),
+      });
+      return r.fulfill({ json: { say: READ_BACK, ramble: redone } });
+    });
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { name: "Ready to file" }),
+    ).toBeVisible();
+    const kept = page.locator(".ms-draft").nth(1);
+    await kept.evaluate((el) => el.setAttribute("data-kept", ""));
+
+    await page.getByRole("button", { name: "Redo draft 1" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("button", { name: /Stop listening/ }),
+    ).toBeVisible();
+    await page.waitForTimeout(1000); // let the microphone hear the tone
+    await page.keyboard.press("Space"); // done talking
+
+    await expect(
+      page.getByText("Smooth the cursor", { exact: true }),
+    ).toBeVisible();
+    expect(f.writes).toContainEqual({ ramble: "redo 1: make it shorter" });
+    // the other card was kept, not mounted again
+    await expect(page.locator(".ms-draft").nth(1)).toHaveAttribute(
+      "data-kept",
+      "",
+    );
+    // Ramble reads the drafts back and waits; once the owner stops, focus
+    // comes back to Redo draft 1, on the new card.
+    await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("button", { name: "Redo draft 1" }),
+    ).toBeFocused();
+  } finally {
+    await browser.close();
+  }
+});
+
+test("Drop from the keyboard: focus doesn't land on the next draft's Drop", async ({
+  page,
+}) => {
+  const f: Fakes = { spoken: [], writes: [], heard: [], rambleStream: [] };
+  await fake(page, f);
+  await page.route("**/api/rambles", (r) =>
+    r.request().method() === "GET"
+      ? r.fulfill({ json: { ramble } })
+      : r.fallback(),
+  );
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Ready to file" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Drop draft 1" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Dropped draft 1.")).toBeVisible();
+  await expect(page.locator(".ms-draft")).toHaveCount(1);
+  // Once "Dropped" is said, focus goes to Start a ramble, not to the Drop
+  // button that now belongs to the draft that was second.
+  await expect(
+    page.getByRole("button", { name: "Start a ramble" }),
+  ).toBeFocused();
+
+  // A second Enter starts a ramble; it doesn't drop the draft that is left.
+  await page.keyboard.press("Enter");
+  expect(f.writes).toEqual([{ ramble: "drop 1" }]);
+  await expect(page.getByText("Slow the sweep down")).toBeVisible();
 });

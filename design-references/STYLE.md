@@ -52,6 +52,16 @@ heard" state.
   lead.
 - **Entrances:** masked line rise (from agent-wave) for display lines, all done
   by 1.4s.
+- **Subtle movement** (the owner, 2026-12-20: "the UI should have subtle
+  movement on screen"). State changes (the status line, the spoken caption,
+  the draft cards, the update lines) fade and rise in 10px over 360ms on
+  `--ease-out`, siblings `--stagger` apart. The line being spoken is the only
+  bright one; finished lines dim back. A faint drift of seven dust motes in the
+  visual's ink and orange, under 10% opacity, sits behind the screen, away from
+  the centre, and holds still while the tab is hidden. Grain is not built yet,
+  so the drift is the one ambient loop and `maxAmbientInView` stays 1; grain
+  beside it would need 2. Reduced motion: changes cross-fade in place and the
+  drift is not shown.
 
 **Type** (owner's wording).
 - **Antonio** strictly for large display moments (36px+, SemiBold/Bold, tight

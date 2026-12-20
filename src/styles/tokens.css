@@ -40,9 +40,12 @@
   --duration-slow: 360ms;   /* panels, dialogs, page transitions */
   --duration-enter: 800ms;  /* content arriving: reveals, the masked line rise */
   --stagger: 60ms;          /* between siblings that arrive together */
+  --duration-fade: 300ms;   /* the same change under reduced motion: a cross-fade in place. Not zeroed */
+  --duration-drift: 40s;    /* one slow pass of a dust particle behind the main screen (the ambient drift) */
   --duration-busy: 1200ms;  /* one turn of a loading indicator, inside [aria-busy="true"]; not zeroed: under reduced motion it fades instead of turning */
   --press-scale: 0.98;
   --rise-from: 40%;         /* masked line rise: how far below its mask a display line starts */
+  --rise: 10px;             /* how far a changed line or card rises as it fades in */
 
   /* colour: near-black ground, warm off-white ink, orange as the only accent (the particle glow and
      the "you're being heard" state). Muted ink keeps 4.5:1 on every surface. */

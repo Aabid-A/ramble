@@ -22,6 +22,7 @@ import {
   type Recording,
   type Speaker,
 } from "./audio";
+import { Drift } from "./Drift";
 import {
   DraftsPanel,
   RepoStrip,
@@ -78,6 +79,24 @@ const NEXT_LABEL: Record<string, string> = {
   "repo-matching": "Matching issues",
   "issue-matching": "Drafting",
 };
+
+/**
+ * The control that took a gone one's place: a redone draft's card is new, but
+ * its "Redo draft 1" button is the same control to the owner.
+ *
+ * Only controls marked `data-same-control` qualify: ones that are safe to
+ * press again. A Drop doesn't, since "Drop draft 1" after a drop is the next
+ * draft's. The match is by aria-label, so a marked control's label must be
+ * unique on the page and name its place (`Redo draft ${i + 1}`), not its content.
+ */
+function sameControl(gone: HTMLElement): HTMLElement | null {
+  const label = gone.getAttribute("aria-label");
+  return label && gone.hasAttribute("data-same-control")
+    ? document.querySelector<HTMLElement>(
+        `[data-same-control][aria-label="${CSS.escape(label)}"]`,
+      )
+    : null;
+}
 
 export function MainScreen() {
   const [phase, setPhaseState] = useState<Phase>("idle");
@@ -678,7 +697,10 @@ export function MainScreen() {
     if (active && active !== document.body) return;
     const back = returnFocus.current;
     if (!back) return; // nothing to return to before the first exchange
-    (back.isConnected ? back : startButton.current)?.focus();
+    (back.isConnected
+      ? back
+      : (sameControl(back) ?? startButton.current)
+    )?.focus();
   }, [phase]);
 
   const listening = phase === "listening";
@@ -709,7 +731,9 @@ export function MainScreen() {
       <header className="ms-header">
         <h1 className="label ms-brand">Ramble</h1>
         <p className="label ms-count" aria-live="polite">
-          {countLine}
+          <span key={countLine} className="ms-arrive">
+            {countLine}
+          </span>
         </p>
         <p className="label ms-keys" aria-hidden="true">
           Space talk · U update · Esc stop
@@ -735,12 +759,18 @@ export function MainScreen() {
 
           <div className="ms-controls">
             <p className="ms-display" role="status">
-              {label && <span className="label ms-state">{label}</span>}
+              {label && (
+                <span key={label} className="label ms-state ms-arrive">
+                  {label}
+                </span>
+              )}
               {listening && (
                 <span className="ms-hint">{cantHear ? CANT_HEAR : ""}</span>
               )}
               {display && !listening && phase !== "working" && (
-                <span className="ms-said">{display}</span>
+                <span key={display} className="ms-said ms-arrive">
+                  {display}
+                </span>
               )}
             </p>
             {error && (
@@ -803,6 +833,7 @@ export function MainScreen() {
         />
         <StatsLine stats={stats} />
       </footer>
+      <Drift />
     </div>
   );
 }
