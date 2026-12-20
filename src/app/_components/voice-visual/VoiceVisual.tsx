@@ -4,9 +4,10 @@
 // paint, and the WebGL ring fades in over it once it has drawn a frame.
 import { useEffect, useRef } from "react";
 
-import type { VisualState } from "./forms";
+import { ease, formFor, type VisualState } from "./forms";
 import { Hologram } from "./Hologram";
 import type { Holo } from "./hologram-beats";
+import { readLevel } from "./level";
 import { mountScene } from "./lifecycle";
 import { PauseMotion } from "./PauseMotion";
 import type { VoiceScene } from "./scene";
@@ -85,6 +86,30 @@ export function VoiceVisual({
     stateRef.current = state;
     scene.current?.setState(state);
     invalidate.current();
+  }, [state]);
+
+  // Without the live ring (reduced motion, no WebGL) the still stays put, but its
+  // brightness follows the voice through --vv-glow, so "I hear you" survives.
+  useEffect(() => {
+    const el = host.current;
+    if (!el || (state !== "listening" && state !== "speaking")) return;
+    let form = formFor(state, 0);
+    let frame = 0;
+    let last = 0;
+    const tick = (now: number) => {
+      const dt = last ? Math.min((now - last) / 1000, 0.1) : 0;
+      last = now;
+      if (!el.hasAttribute("data-scene-ready")) {
+        form = ease(form, formFor(state, readLevel()), dt);
+        el.style.setProperty("--vv-glow", form.glow.toFixed(3));
+      }
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => {
+      cancelAnimationFrame(frame);
+      el.style.removeProperty("--vv-glow");
+    };
   }, [state]);
 
   useEffect(() => {

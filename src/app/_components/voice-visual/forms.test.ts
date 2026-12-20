@@ -35,9 +35,30 @@ describe("forms", () => {
     expect(formFor("idle", 1)).toEqual(formFor("idle", 0));
   });
 
+  it("swells and brightens with the voice, the owner's and Ramble's alike", () => {
+    for (const state of ["listening", "speaking"] as const) {
+      expect(formFor(state, 1).glow).toBeGreaterThan(0.9);
+      expect(formFor(state, 0).glow).toBe(0);
+    }
+    expect(formFor("thinking", 1).glow).toBe(0);
+  });
+
+  it("meets a syllable within 100 ms and settles within about half a second", () => {
+    const calm = formFor("listening", 0);
+    const loud = formFor("listening", 1);
+    const word = settle(calm, loud, 0.1);
+    // within 100 ms, at least 90% of the way to the voice's form
+    expect(word.amp - calm.amp).toBeGreaterThan(0.9 * (loud.amp - calm.amp));
+    expect(word.glow).toBeGreaterThan(0.9);
+    const after = settle(word, calm, 0.5);
+    expect(after.amp).toBeLessThan(calm.amp + 0.05);
+    expect(after.glow).toBeLessThan(0.05);
+  });
+
   it("heals back to near-still after the voice stops", () => {
+    const full = formFor("listening", 1).amp;
     const loud = settle(formFor("idle", 0), formFor("listening", 1), 0.2);
-    expect(loud.amp).toBeGreaterThan(0.9); // a syllable shows at once
+    expect(loud.amp).toBeGreaterThan(0.95 * full); // a syllable shows at once
     const quiet = settle(loud, formFor("listening", 0), 1);
     expect(quiet.amp).toBeLessThan(0.1);
   });

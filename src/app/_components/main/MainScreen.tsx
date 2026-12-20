@@ -61,6 +61,7 @@ const NO_REPOS =
   "No repos pushed to in the last 30 days. Say 'watch' and a repo name.";
 const NOT_CAUGHT = "I didn't catch anything.";
 const BARELY_HEARD = "I barely heard you. Check your microphone.";
+const CANT_HEAR = "Can't hear you yet. Check your microphone.";
 const NOT_TRANSCRIBED =
   "I couldn't transcribe that. Your audio is kept; say 'try again'.";
 const NOT_GOT = "I didn't get that. Say next, repeat, or reply.";
@@ -88,6 +89,8 @@ export function MainScreen() {
   const [heard, setHeardState] = useState(false);
   const [checking, setChecking] = useState(false);
   const gathering = useRef(false);
+  /** The input has stayed near silent since listening started. */
+  const [cantHear, setCantHear] = useState(false);
   const [playing, setPlaying] = useState<number | null>(null);
   const [updatePlaying, setUpdatePlaying] = useState(false);
   const [showUpdate, setShowUpdate] = useState(false);
@@ -207,7 +210,7 @@ export function MainScreen() {
     setError(null);
     setLabel(next.kind === "ramble-answer" ? WAITING_ANSWER : "Listening");
     setPhase("listening");
-    const started = startRecording(() => void finishListening());
+    const started = startRecording(() => void finishListening(), setCantHear);
     recording.current = started;
     try {
       await started;
@@ -726,6 +729,9 @@ export function MainScreen() {
           <div className="ms-controls">
             <p className="ms-display" role="status">
               {label && <span className="label ms-state">{label}</span>}
+              {listening && (
+                <span className="ms-hint">{cantHear ? CANT_HEAR : ""}</span>
+              )}
               {display && !listening && phase !== "working" && (
                 <span className="ms-said">{display}</span>
               )}

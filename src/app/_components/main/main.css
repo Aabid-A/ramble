@@ -101,6 +101,15 @@
 [data-phase="listening"] .ms-state {
   color: var(--accent);
 }
+.ms-hint {
+  max-width: var(--measure);
+  font-size: var(--text-read);
+  color: var(--ink);
+}
+/* the line is held while listening, so nothing moves when the hint comes and goes */
+.ms-hint:empty::before {
+  content: "\00a0";
+}
 .ms-said {
   max-width: var(--measure);
   font-size: var(--text-read);

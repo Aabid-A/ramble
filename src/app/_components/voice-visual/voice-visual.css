@@ -52,15 +52,17 @@
 }
 
 /* The still's own forms, for reduced motion and wherever WebGL can't run.
-   Orange means "you're being heard", and only that. */
+   Orange means "you're being heard", and only that. --vv-glow (0..1, set by
+   VoiceVisual) brightens it with the voice, the one cue that doesn't move. */
 .vv[data-state="listening"] img {
-  filter: sepia(1) saturate(4) hue-rotate(-18deg) brightness(0.95);
+  filter: sepia(1) saturate(4) hue-rotate(-18deg)
+    brightness(calc(0.95 + 0.35 * var(--vv-glow, 0)));
 }
 .vv[data-state="thinking"] img {
   filter: brightness(0.7);
 }
 .vv[data-state="speaking"] img {
-  filter: brightness(1.2);
+  filter: brightness(calc(1.2 + 0.2 * var(--vv-glow, 0)));
 }
 .vv[data-state="idle"]:hover img,
 .vv[data-state="idle"]:hover canvas {

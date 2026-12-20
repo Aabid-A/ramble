@@ -1,0 +1,104 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  adaptiveLevel,
+  HINT_AFTER_MS,
+  showHint,
+  startHint,
+  stepHint,
+  type Hint,
+} from "./level";
+
+const FRAME = 1 / 60;
+
+/** A seeded wobble, so the inputs look like a real room and the test is repeatable. */
+function wobble(seed: number) {
+  return () => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647;
+  };
+}
+
+/** RMS per frame: `noise` with ±30% jitter, and syllables of `speech` 180 ms on, 120 ms off
+ *  from `talkFrom` seconds. */
+function input(noise: number, speech: number, seconds: number, talkFrom = 1) {
+  const r = wobble(7);
+  const out: number[] = [];
+  for (let t = 0; t < seconds; t += FRAME) {
+    const jitter = 0.7 + 0.6 * r();
+    const talking = t >= talkFrom && (t - talkFrom) % 0.3 < 0.18;
+    out.push(talking ? speech * jitter : noise * jitter);
+  }
+  return out;
+}
+
+const levels = (rms: number[]) => {
+  const meter = adaptiveLevel();
+  return rms.map((x) => meter.next(x, FRAME));
+};
+
+describe("adaptive level", () => {
+  it("brings a quiet headset to the top on speech", () => {
+    // AirPods: a very quiet room and speech around 0.015 RMS
+    const out = levels(input(0.0004, 0.015, 4));
+    expect(Math.max(...out.slice(60))).toBeGreaterThan(0.9);
+  });
+
+  it("brings a loud built-in mic to the top on speech, not past it", () => {
+    const out = levels(input(0.006, 0.3, 4));
+    expect(Math.max(...out.slice(60))).toBeGreaterThan(0.9);
+    expect(Math.max(...out)).toBeLessThanOrEqual(1);
+  });
+
+  it("pulses with syllables: each gap between them drops back near zero", () => {
+    const out = levels(input(0.0004, 0.015, 4));
+    // the gap after the third syllable: 250 ms into its 300 ms beat
+    const gap = out[Math.round((1 + 0.6 + 0.25) / FRAME)];
+    expect(gap).toBeLessThan(0.1);
+  });
+
+  it("keeps a noise-only input low, quiet room or loud", () => {
+    for (const noise of [0.0004, 0.003, 0.02]) {
+      const out = levels(input(noise, noise, 6));
+      expect(Math.max(...out)).toBeLessThan(0.15);
+    }
+  });
+
+  it("doesn't just multiply: the same speech reads lower in a louder room", () => {
+    const quietRoom = levels(input(0.0004, 0.01, 4));
+    const loudRoom = levels(input(0.003, 0.01, 4));
+    const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+    expect(mean(loudRoom.slice(60))).toBeLessThan(mean(quietRoom.slice(60)));
+  });
+
+  it("learns nothing from digital silence, as in a Bluetooth switch-over", () => {
+    const meter = adaptiveLevel();
+    for (let i = 0; i < 60; i++) expect(meter.next(0, FRAME)).toBe(0);
+    // the headset arrives: its hiss is the floor, not a voice
+    const hiss = input(0.002, 0.002, 2).map((x) => meter.next(x, FRAME));
+    expect(Math.max(...hiss)).toBeLessThan(0.15);
+  });
+});
+
+describe("silence hint", () => {
+  const run = (hint: Hint, level: number, ms: number) => {
+    for (let t = 0; t < ms; t += 100) hint = stepHint(hint, level, 100);
+    return hint;
+  };
+
+  it("shows after 2 s of near silence from the start, not before", () => {
+    expect(showHint(run(startHint(), 0.05, HINT_AFTER_MS - 100))).toBe(false);
+    expect(showHint(run(startHint(), 0.05, HINT_AFTER_MS))).toBe(true);
+  });
+
+  it("clears as soon as a voice arrives", () => {
+    const waiting = run(startHint(), 0, 3000);
+    expect(showHint(waiting)).toBe(true);
+    expect(showHint(stepHint(waiting, 0.6, 100))).toBe(false);
+  });
+
+  it("never shows for a pause once the voice has been heard", () => {
+    const heard = stepHint(startHint(), 0.6, 100);
+    expect(showHint(run(heard, 0, 10_000))).toBe(false);
+  });
+});

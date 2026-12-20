@@ -15,6 +15,9 @@ export type Form = {
   think: number;
   /** How fast the ring's own time runs; 0 is still. */
   pace: number;
+  /** How loud the voice is right now: the ring swells and brightens with it, for the
+   *  owner's voice and Ramble's alike. The one cue left under reduced motion. */
+  glow: number;
 };
 
 /** Orange ember left in the ring when nobody is being heard (direction A). */
@@ -24,9 +27,16 @@ export const EMBER = 0.28;
 export function formFor(state: VisualState, level: number): Form {
   switch (state) {
     case "listening":
-      return { amp: 0.08 + 0.9 * level, heat: 1, speak: 0, think: 0, pace: 1 };
+      return {
+        amp: 0.06 + 0.55 * level,
+        heat: 1,
+        speak: 0,
+        think: 0,
+        pace: 1,
+        glow: level,
+      };
     case "thinking":
-      return { amp: 0.02, heat: EMBER, speak: 0, think: 1, pace: 0.7 };
+      return { amp: 0.02, heat: EMBER, speak: 0, think: 1, pace: 0.7, glow: 0 };
     case "speaking":
       return {
         amp: 0.02,
@@ -34,28 +44,32 @@ export function formFor(state: VisualState, level: number): Form {
         speak: 0.2 + 0.8 * level,
         think: 0,
         pace: 1,
+        glow: level,
       };
     default:
-      return { amp: 0.02, heat: EMBER, speak: 0, think: 0, pace: 0 };
+      return { amp: 0.02, heat: EMBER, speak: 0, think: 0, pace: 0, glow: 0 };
   }
 }
 
-/** Per-second rates: a voice arrives fast and heals slowly; forms change in about half a second. */
+/** Per-second rates: a fading voice heals within a quarter second, so the gap between
+ *  syllables shows and silence settles; forms change in about half a second. */
 const RATE: Record<keyof Form, number> = {
-  amp: 6,
+  amp: 12,
   heat: 6,
-  speak: 6,
+  speak: 12,
   think: 4,
   pace: 3,
+  glow: 12,
 };
-/** A rising voice is met at this rate, so a syllable shows at once. */
+/** What follows the voice: met at ATTACK as it rises, so a syllable shows within 100 ms. */
+const VOICE = new Set<keyof Form>(["amp", "speak", "glow"]);
 const ATTACK = 30;
 
 /** Eases `now` toward `target` over `dt` seconds. */
 export function ease(now: Form, target: Form, dt: number): Form {
   const out = { ...now };
   for (const key of Object.keys(RATE) as (keyof Form)[]) {
-    const rising = (key === "amp" || key === "speak") && target[key] > now[key];
+    const rising = VOICE.has(key) && target[key] > now[key];
     const k = 1 - Math.exp(-dt * (rising ? ATTACK : RATE[key]));
     out[key] = now[key] + (target[key] - now[key]) * k;
   }
