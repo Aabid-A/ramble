@@ -17,10 +17,15 @@ export async function POST(request: Request): Promise<Response> {
   if (
     !isRecord(body) ||
     typeof body.text !== "string" ||
-    !Array.isArray(body.items) ||
-    body.items.length > MAX_ITEMS
+    !Array.isArray(body.items)
   ) {
     return Response.json({ error: "Send {text, items}." }, { status: 400 });
+  }
+  if (body.items.length > MAX_ITEMS) {
+    return Response.json(
+      { error: `Send at most ${MAX_ITEMS} items.` },
+      { status: 400 },
+    );
   }
   try {
     const [settings, vocabulary] = await Promise.all([
