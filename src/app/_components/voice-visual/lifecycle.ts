@@ -21,13 +21,19 @@ export type Scene = {
 
 export type Mounted = { invalidate(): void; destroy(): void };
 
-/** The drawing buffer for a canvas `drawn` CSS pixels big: the screen's pixel ratio, capped
- *  at `maxDpr`, rounded down so a fractional box never takes it past the cap. */
-export function bufferSize(drawn: Size, dpr: number, maxDpr: number): Size {
-  const ratio = Math.min(dpr, maxDpr);
+/** The drawing buffer for a canvas `drawn` CSS pixels big, and the pixel ratio it is drawn
+ *  at: the screen's, capped at `maxDpr`. The size is rounded down, so a fractional box never
+ *  takes it past the cap. */
+export function bufferSize(
+  drawn: Size,
+  screenDpr: number,
+  maxDpr: number,
+): Size & { dpr: number } {
+  const dpr = Math.min(screenDpr, maxDpr);
   return {
-    width: Math.floor(drawn.width * ratio),
-    height: Math.floor(drawn.height * ratio),
+    width: Math.floor(drawn.width * dpr),
+    height: Math.floor(drawn.height * dpr),
+    dpr,
   };
 }
 
@@ -70,7 +76,6 @@ export function mountScene(
   function resize() {
     // not laid out (display: none on the way): its size would read as "auto"
     if (!scene || !canvas || !canvas.getClientRects().length) return;
-    const dpr = Math.min(devicePixelRatio, maxDpr);
     // the visual is sized by the screen, so its box is rarely whole pixels: read the used
     // size, which a press's scale doesn't change (clientWidth rounds it)
     const css = getComputedStyle(canvas);
@@ -84,7 +89,7 @@ export function mountScene(
     scene.resize(
       { width: host.clientWidth, height: host.clientHeight },
       drawn,
-      dpr,
+      buffer.dpr,
     );
     invalidate();
   }

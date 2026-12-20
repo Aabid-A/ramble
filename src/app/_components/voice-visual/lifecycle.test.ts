@@ -9,13 +9,14 @@ describe("bufferSize", () => {
     const buffer = bufferSize(drawn, 2, 2);
     expect(buffer.width / drawn.width).toBeLessThanOrEqual(2);
     expect(buffer.height / drawn.height).toBeLessThanOrEqual(2);
-    expect(buffer).toEqual({ width: 1661, height: 1224 });
+    expect(buffer).toEqual({ width: 1661, height: 1224, dpr: 2 });
   });
 
   it("caps a 3x screen at the limit", () => {
     expect(bufferSize({ width: 300.5, height: 200 }, 3, 2)).toEqual({
       width: 601,
       height: 400,
+      dpr: 2,
     });
   });
 
@@ -23,6 +24,7 @@ describe("bufferSize", () => {
     expect(bufferSize({ width: 520, height: 383 }, 1, 2)).toEqual({
       width: 520,
       height: 383,
+      dpr: 1,
     });
   });
 });
