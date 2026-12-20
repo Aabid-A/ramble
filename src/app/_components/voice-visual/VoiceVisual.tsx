@@ -1,0 +1,86 @@
+"use client";
+// The main screen's lead: the live voice visual. A button, so a click, Enter or Space
+// starts and stops a ramble; inside it the rendered still holds the place from first
+// paint, and the WebGL ring fades in over it once it has drawn a frame.
+import { useEffect, useRef } from "react";
+
+import type { VisualState } from "./forms";
+import { mountScene } from "./lifecycle";
+import { PauseMotion } from "./PauseMotion";
+import type { VoiceScene } from "./scene";
+import "./voice-visual.css";
+
+export type { VisualState };
+
+export function VoiceVisual({
+  state,
+  onToggle,
+}: {
+  state: VisualState;
+  onToggle: () => void;
+}) {
+  const host = useRef<HTMLSpanElement>(null);
+  const scene = useRef<VoiceScene | null>(null);
+  const invalidate = useRef<() => void>(() => {});
+  const stateRef = useRef(state);
+
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const mounted = mountScene(el, async (canvas) => {
+      const { build } = await import("./scene"); // the scene loads only when it starts
+      const built = await build(canvas);
+      built.setState(stateRef.current);
+      scene.current = built;
+      return built;
+    });
+    invalidate.current = mounted.invalidate;
+    // the gaze camera: the ring turns slightly toward the pointer anywhere on the page
+    const onPointer = (e: PointerEvent) => {
+      scene.current?.look(
+        (e.clientX / innerWidth) * 2 - 1,
+        (e.clientY / innerHeight) * 2 - 1,
+      );
+      mounted.invalidate();
+    };
+    window.addEventListener("pointermove", onPointer, { passive: true });
+    return () => {
+      window.removeEventListener("pointermove", onPointer);
+      mounted.destroy();
+      scene.current = null;
+      invalidate.current = () => {};
+    };
+  }, []);
+
+  useEffect(() => {
+    stateRef.current = state;
+    scene.current?.setState(state);
+    invalidate.current();
+  }, [state]);
+
+  return (
+    <div className="vv-wrap">
+      <button
+        type="button"
+        className="vv"
+        aria-label="Voice visual: start or stop a ramble"
+        aria-pressed={state === "listening"}
+        data-state={state}
+        onClick={onToggle}
+      >
+        <span ref={host} className="vv-host" data-motion="lead">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a fixed still, sized by CSS */}
+          <img
+            src="/voice-visual/still.webp"
+            srcSet="/voice-visual/still-520.webp 520w, /voice-visual/still.webp 1040w"
+            sizes="(min-width: 560px) 520px, 100vw"
+            alt=""
+            width={520}
+            height={383}
+          />
+        </span>
+      </button>
+      <PauseMotion />
+    </div>
+  );
+}

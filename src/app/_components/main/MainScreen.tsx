@@ -30,6 +30,7 @@ import {
   type StageRow,
   type Stats,
 } from "./parts";
+import { VoiceVisual } from "../voice-visual/VoiceVisual";
 
 type Phase = "idle" | "listening" | "working" | "speaking";
 
@@ -547,17 +548,10 @@ export function MainScreen() {
         />
 
         <main className="ms-main">
-          <button
-            type="button"
-            className="ms-visual"
-            aria-label="Voice visual"
-            aria-pressed={listening}
-            onClick={() => keys.current?.talk()}
-          >
-            {/* The rendered still holds the live visual's place (#31 brings the particles). */}
-            {/* eslint-disable-next-line @next/next/no-img-element -- a fixed still, sized by CSS */}
-            <img src="/still/ring.webp" alt="" width={520} height={380} />
-          </button>
+          <VoiceVisual
+            state={phase === "working" ? "thinking" : phase}
+            onToggle={() => keys.current?.talk()}
+          />
 
           <div className="ms-controls">
             <p className="ms-display" role="status">
