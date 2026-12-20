@@ -6,11 +6,13 @@ import { writeFileSync } from "node:fs";
 import {
   expect,
   test,
+  type Locator,
   type Page,
   type Request,
   type Route,
 } from "@playwright/test";
 
+import type { Box } from "../ui/kit";
 import { fakeMediaArgs } from "./browser";
 import { tone, wav } from "./wav";
 
@@ -787,19 +789,55 @@ test("drafts kept from last time arrive one after another", async ({
   expect((await arrival(page, ".ms-review-title")).name).toBe("ms-arrive");
 });
 
-type Box = { x: number; y: number; width: number; height: number };
 const apart = (a: Box, b: Box) =>
   a.x + a.width <= b.x ||
   b.x + b.width <= a.x ||
   a.y + a.height <= b.y ||
   b.y + b.height <= a.y;
-const box = async (page: Page, selector: string) =>
-  (await page.locator(selector).boundingBox())!;
+const box = async (locator: Locator) => (await locator.boundingBox())!;
+/** The voice visual's button, and the two buttons under it as one box. */
+const visualOf = (page: Page) =>
+  box(page.getByRole("button", { name: /^Voice visual/ }));
+async function controlsOf(page: Page): Promise<Box> {
+  const start = await box(
+    page.getByRole("button", { name: /^Start a ramble/ }),
+  );
+  // it reads Stop while the update plays
+  const play = await box(
+    page.getByRole("button", { name: /^(Play update|Stop) U$/ }),
+  );
+  const x = Math.min(start.x, play.x);
+  const y = Math.min(start.y, play.y);
+  return {
+    x,
+    y,
+    width: Math.max(start.x + start.width, play.x + play.width) - x,
+    height: Math.max(start.y + start.height, play.y + play.height) - y,
+  };
+}
+/** Nothing the screen arranges round the visual overlaps it: the count line's header,
+ *  the repo strip's footer and the controls (the stage hologram is meant to sit on it). */
+async function clearOfTheVisual(page: Page) {
+  const visual = await visualOf(page);
+  for (const other of [
+    await box(page.getByRole("banner")),
+    await box(page.getByRole("contentinfo")),
+    await controlsOf(page),
+  ])
+    expect(apart(visual, other)).toBe(true);
+  return visual;
+}
 
 test("the voice visual leads at the centre, and nothing can pause it", async ({
   page,
 }) => {
-  const f: Fakes = { spoken: [], writes: [], heard: [], rambleStream: [] };
+  const f: Fakes = {
+    spoken: [],
+    writes: [],
+    heard: [],
+    rambleStream: [],
+    hold: ITEM,
+  };
   await fake(page, f);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
@@ -815,8 +853,8 @@ test("the voice visual leads at the centre, and nothing can pause it", async ({
 
   // Centred on the screen, far bigger than the 520px still it used to be, with the
   // controls centred under it.
-  const visual = await box(page, ".vv-wrap");
-  const controls = await box(page, ".ms-actions");
+  const visual = await clearOfTheVisual(page);
+  const controls = await controlsOf(page);
   expect(visual.width).toBeGreaterThanOrEqual(1.5 * 520);
   expect(Math.abs(visual.x + visual.width / 2 - 720)).toBeLessThan(4);
   expect(visual.y + visual.height).toBeLessThanOrEqual(controls.y);
@@ -825,28 +863,35 @@ test("the voice visual leads at the centre, and nothing can pause it", async ({
   ).toBeLessThan(4);
   expect(controls.y + controls.height).toBeLessThanOrEqual(900);
 
+  // The update on the right while it plays: clear of the visual, and smaller.
+  await page.keyboard.press("u");
+  const updatePanel = page.getByRole("region", { name: "Update" });
+  await expect(updatePanel).toBeVisible();
+  const playing = await clearOfTheVisual(page);
+  const update = await box(updatePanel);
+  expect(apart(playing, update)).toBe(true);
+  expect(playing.width).toBeGreaterThan(update.width);
+  await page.keyboard.press("Escape");
+
   // With drafts on the right it keeps the middle of what's left, clear of the panel,
   // and stays the largest thing on the screen.
   await page.route("**/api/rambles", (r) => r.fulfill({ json: { ramble } }));
   await page.reload();
-  await expect(
-    page.getByRole("heading", { name: "Ready to file" }),
-  ).toBeVisible();
-  const beside = await box(page, ".vv-wrap");
-  const panel = await box(page, ".ms-panel");
+  const drafts = page.getByRole("region", { name: "Ready to file" });
+  await expect(drafts).toBeVisible();
+  const beside = await clearOfTheVisual(page);
+  const panel = await box(drafts);
   expect(apart(beside, panel)).toBe(true);
-  expect(apart(beside, await box(page, ".ms-actions"))).toBe(true);
   expect(beside.width).toBeGreaterThan(panel.width);
   expect(beside.width).toBeGreaterThanOrEqual(1.4 * 520);
 
   // At the screenshot size the drafts go under it, so it can take the column.
   await page.setViewportSize({ width: 1061, height: 1787 });
-  const tall = await box(page, ".vv-wrap");
-  const under = await box(page, ".ms-panel");
-  const actions = await box(page, ".ms-actions");
+  const tall = await clearOfTheVisual(page);
+  const actions = await controlsOf(page);
   expect(tall.width).toBeGreaterThanOrEqual(2 * 364);
   expect(tall.y + tall.height).toBeLessThanOrEqual(actions.y);
-  expect(actions.y + actions.height).toBeLessThanOrEqual(under.y);
+  expect(actions.y + actions.height).toBeLessThanOrEqual((await box(drafts)).y);
 });
 
 // Chromium's default fake microphone can be too quiet to pass the "barely heard"

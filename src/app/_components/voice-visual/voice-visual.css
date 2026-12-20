@@ -8,8 +8,10 @@
      (below). On a phone the visual gives up that much width, so the canvas stays on the
      screen; from 768px the canvas reaches into the column's padding instead. */
   --vv-room: 0.06;
-  /* What the screen keeps above and below the visual: header, footer, the main column's
-     padding and the controls under the visual. */
+  /* What the screen keeps above and below the visual. Measured at 1440x900 with repos
+     loaded: header 48px, a two-line footer 72px, the main column's padding 48px, its gap
+     24px and the controls 84px, 276px in all; 288px leaves a little over. A longer error
+     or caption under the visual scrolls the page a little. */
   --vv-chrome: calc(3 * var(--space-24));
   /* the share of the column the visual may take: on a phone it leaves the canvas's room */
   --vv-fit: calc(1 / (1 + 2 * var(--vv-room)));
