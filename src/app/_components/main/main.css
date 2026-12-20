@@ -29,6 +29,7 @@
   animation: ms-arrive var(--duration-slow) var(--ease-out) both;
   animation-delay: calc(var(--stagger) * var(--order, 0));
 }
+/* one rule per stagger slot, 1 to MAX_STAGGER in arrive.ts: change both together */
 .ms-arrive[data-order="1"] {
   --order: 1;
 }
