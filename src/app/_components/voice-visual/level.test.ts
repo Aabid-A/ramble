@@ -4,6 +4,7 @@ import {
   adaptiveLevel,
   HINT_AFTER_MS,
   showHint,
+  speechLevel,
   startHint,
   stepHint,
   type Hint,
@@ -99,6 +100,31 @@ describe("pulse", () => {
       );
       expect(Math.max(...syllable)).toBeGreaterThan(0.9);
     }
+  });
+});
+
+describe("Ramble's speech", () => {
+  /** Syllables of `speech` 180 ms on, 120 ms off from the start, with exact digital
+   *  silence between them, as synthesised speech has. */
+  const said = (speech: number) => input(0, speech, 4, 0);
+
+  it("pulses with syllables through digital silence, where the mic's meter learns nothing", () => {
+    const speech = speechLevel();
+    const out = said(0.015).map((x) => speech.next(x, FRAME));
+    const mic = adaptiveLevel();
+    const deaf = said(0.015).map((x) => mic.next(x, FRAME));
+    for (let beat = 0.9; beat < 3.6; beat += 0.3) {
+      const top = out.slice(
+        Math.round(beat / FRAME),
+        Math.round((beat + 0.18) / FRAME),
+      );
+      expect(Math.max(...top.map((l) => l.pulse))).toBeGreaterThan(0.9);
+      expect(out[Math.round((beat + 0.24) / FRAME)]).toEqual({
+        pulse: 0,
+        loud: 0,
+      });
+    }
+    expect(Math.max(...deaf.slice(60).map((l) => l.pulse))).toBeLessThan(0.15);
   });
 });
 
