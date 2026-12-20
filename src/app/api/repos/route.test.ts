@@ -81,6 +81,7 @@ describe("GET /api/repos", () => {
           muted: false,
           seedWords: ["radar"],
           checkError: null,
+          pushedAt: expect.any(String),
         },
       ],
     });

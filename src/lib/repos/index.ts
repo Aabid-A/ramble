@@ -40,6 +40,8 @@ type Repo = {
 export type WatchedRepo = Repo & {
   /** In the owner's focus. Every watched repo is returned; callers narrow by this flag. */
   focused: boolean;
+  /** ISO time of the last push, when GitHub gave one; used to rank repos with no evidence. */
+  pushedAt?: string;
 };
 
 function inRefs(
@@ -253,9 +255,13 @@ export function createRepoCatalog(deps: { gh?: Gh; now?: () => Date } = {}) {
             }),
         ),
       );
+      const pushed = new Map(
+        watched.map((repo) => [keyOf(repo), repo.pushedAt]),
+      );
       return [...checked, ...failed].map((repo) => ({
         ...repo,
         focused: inRefs(settings.focus, repo),
+        pushedAt: pushed.get(keyOf(repo)),
       }));
     },
   };

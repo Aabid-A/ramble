@@ -35,6 +35,7 @@ export type WatchedForRamble = {
   seedWords: string[];
   focused: boolean;
   factory: boolean;
+  pushedAt?: string;
 };
 
 export type Deps = {
