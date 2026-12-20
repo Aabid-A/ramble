@@ -24,7 +24,10 @@ export type TranscriptionErrorCode =
   | "whisper-failed";
 
 export const notInstalledMessage =
-  "whisper.cpp isn't installed. Run `brew install whisper-cpp`, then reload. Your audio is kept.";
+  "whisper.cpp isn't installed. Run `brew install whisper.cpp`, then reload. Your audio is kept.";
+
+export const missingModelMessage =
+  "The speech model isn't installed: ~/.ramble/models/ggml-large-v3-turbo-q5_0.bin is missing. Run `mkdir -p ~/.ramble/models && curl -L -o ~/.ramble/models/ggml-large-v3-turbo-q5_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin`, then reload. Your audio is kept.";
 
 export class TranscriptionError extends Error {
   readonly code: TranscriptionErrorCode;
@@ -223,7 +226,7 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
       try {
         await stat(modelPath);
       } catch (cause) {
-        throw new TranscriptionError("not-installed", notInstalledMessage, {
+        throw new TranscriptionError("not-installed", missingModelMessage, {
           cause,
           audioId: id,
         });
