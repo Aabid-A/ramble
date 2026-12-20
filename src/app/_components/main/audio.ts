@@ -21,6 +21,7 @@ import {
   chooseInput,
   cleanLabel,
   constraintsFor,
+  micName,
   realInputs,
   type Input,
 } from "./mic";
@@ -240,7 +241,7 @@ async function openMicrophone(): Promise<MediaStream> {
       stream = chosen;
     } catch (e) {
       console.warn("Ramble couldn't open the chosen microphone", e);
-      problem = `Couldn't open ${pick.label}.`;
+      problem = `Couldn't open ${micName(pick.label)}.`; // the name the panel shows
     }
   }
   stream ??= await devices.getUserMedia(constraintsFor(null));

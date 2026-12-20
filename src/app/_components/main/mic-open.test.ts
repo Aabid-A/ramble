@@ -88,13 +88,11 @@ describe("opening the microphone", () => {
     expect(latest?.inUse).toBe("MacBook Pro Microphone (Built-in)");
   });
 
-  it("says so when the chosen device won't open", async () => {
+  it("says so when the chosen device won't open, by the name the panel shows", async () => {
     install(true);
     failFor = "mac";
     await chooseMicrophone(null);
-    expect(latest?.problem).toBe(
-      "Couldn't open MacBook Pro Microphone (Built-in).",
-    );
+    expect(latest?.problem).toBe("Couldn't open MacBook Pro Microphone.");
   });
 
   it("reopens at once on a choice and reports the result", async () => {
