@@ -15,11 +15,11 @@ function strip(spoken: string): string {
  * mouse" is airmouse), then a word of one name ("portfolio") when only one
  * repo has it. A nickname whose repo is not listed is skipped. Null when nothing or more than one repo fits.
  */
-export function resolveRepo(
+export function resolveRepo<T extends RepoRef>(
   spoken: string,
-  repos: RepoRef[],
+  repos: T[],
   nicknames: Record<string, string>,
-): RepoRef | null {
+): T | null {
   const heard = squash(strip(spoken));
   if (heard === "") return null;
 

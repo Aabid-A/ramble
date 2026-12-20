@@ -283,3 +283,50 @@ describe("a ramble", () => {
     );
   });
 });
+
+describe("answering which repo", () => {
+  const portal = {
+    fullName: "me/portal",
+    name: "portal",
+    description: "Customer portal",
+    seedWords: ["portal"],
+    focused: false,
+    factory: false,
+  };
+  const unsure = () =>
+    setup([draft({ repo: null, unsure: ["me/airmouse", "me/radar"] })]);
+
+  it("picks a watched repo that was not offered", async () => {
+    const { deps } = unsure();
+    deps.watched = async () => [...repos, portal];
+    await run(deps);
+    const answered = await answerRamble("portal", deps);
+    expect(answered.say).toBe("1 draft: 1 for portal. File them?");
+  });
+
+  it("picks the focused repo for 'the focused one'", async () => {
+    const { deps } = unsure();
+    deps.watched = async () => [...repos, { ...portal, focused: true }];
+    await run(deps);
+    const answered = await answerRamble("the focused one", deps);
+    expect(answered.say).toBe("1 draft: 1 for portal. File them?");
+  });
+
+  it("says one short miss line that names the focused repo", async () => {
+    const { deps } = unsure();
+    deps.watched = async () =>
+      repos.map((r) => ({ ...r, focused: r.name === "radar" }));
+    await run(deps);
+    const missed = await answerRamble("blah blah", deps);
+    expect(missed.say).toBe("I didn't get that. Say a repo name, like radar.");
+  });
+
+  it("names the first offered option on a miss when nothing is focused", async () => {
+    const { deps } = unsure();
+    await run(deps);
+    const missed = await answerRamble("blah blah", deps);
+    expect(missed.say).toBe(
+      "I didn't get that. Say a repo name, like airmouse.",
+    );
+  });
+});

@@ -2,6 +2,7 @@
 // drafting in order, each stage reported as it finishes; then the read-back and
 // the owner's answers. Writes to GitHub only through `lib/filing`.
 import { parseCommand } from "@/lib/commands";
+import { resolveRepo } from "@/lib/commands/repo-names";
 import {
   maxDrafts,
   type Draft,
@@ -97,6 +98,9 @@ export type RambleEvent =
   | { type: "error"; message: string; audioId?: string };
 
 const shortName = (repo: string) => repo.split("/").pop() ?? repo;
+
+/** "the focused one", "focus": the repo in focus, when exactly one is. */
+const FOCUS_WORDS = /^\s*(?:the\s+)?focus(?:ed)?(?:\s+one)?\s*[.!?]?\s*$/i;
 
 function repoInfos(watched: WatchedForRamble[]): RepoInfo[] {
   return watched.map((r) => ({
@@ -502,12 +506,32 @@ export async function answerRamble(
       (d) => d.status === "pending" && d.draft.repo === null,
     );
     const draft = ramble.drafts[open];
-    const picked = draft && pickOption(text, draft.draft.unsure, ramble.repos);
-    if (!draft || !picked) {
-      const say = `I didn't get that. ${question(ramble) ?? ""}`.trim();
+    if (!draft) return { say: ramble.say, ramble };
+    const watched = await deps.watched();
+    const focused = watched.filter((r) => r.focused);
+    const byFocus =
+      FOCUS_WORDS.test(text) && focused.length === 1
+        ? focused[0]!.fullName
+        : null;
+    const named = resolveRepo(
+      text,
+      watched.map((r) => ({
+        ...(parseRepoRef(r.fullName) ?? { owner: null, name: r.name }),
+        fullName: r.fullName,
+      })),
+      (await deps.store.readVocabulary()).nicknames,
+    );
+    const picked =
+      byFocus ??
+      named?.fullName ??
+      pickOption(text, draft.draft.unsure, ramble.repos);
+    if (!picked) {
+      const example =
+        focused[0]?.fullName ?? draft.draft.unsure[0] ?? watched[0]?.fullName;
+      const say = `I didn't get that. Say a repo name, like ${example ? shortName(example) : "ramble"}.`;
       return { say, ramble };
     }
-    await remember(deps, text, picked);
+    if (!byFocus) await remember(deps, text, picked);
     await updateDraft(deps, ramble, open, (d) => ({
       ...d,
       repo: picked,
