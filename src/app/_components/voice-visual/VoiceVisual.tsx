@@ -64,6 +64,7 @@ export function VoiceVisual({
       else s.calm();
       mounted.invalidate();
     };
+    // a pointer that leaves the window sends no move outside the visual, so heal here too
     const onLeave = () => {
       scene.current?.calm();
       mounted.invalidate();

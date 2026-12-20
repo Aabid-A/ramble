@@ -3,7 +3,8 @@
 // elliptic cross-section, twisted as it goes round; each particle has a home on its
 // surface and is pushed out along the surface normal by the voice, healing back as
 // the voice fades. A mouse or pen over the ring stirs the particles near it aside
-// (stir.ts), on top of whatever the voice is doing. Loaded with a dynamic import, so the page pays nothing until it starts.
+// (stir.ts), on top of whatever the voice is doing. Loaded with a dynamic import, so
+// the page pays nothing until it starts.
 import { readLevel } from "./level";
 import { atRest, ease, formFor, type Form, type VisualState } from "./forms";
 import type { Scene } from "./lifecycle";
@@ -57,12 +58,14 @@ void main() {
   // the tilted ring sits high in its own frame; LIFT centres it in the canvas
   vec2 s = vec2(X3 * f, -(Y2 * f + LIFT)) * uScale;
   // the pointer's stir, on top of every state's own motion: particles near it are pushed
-  // aside and turned a little round it, and settle back as its power heals
+  // aside and turned a little round it, each by its own amount so they scatter rather
+  // than pile up, and settle back as its power heals. It gives way to the hologram.
   vec2 dp = s - uStir.xy;
-  float sig = 0.26 * uScale;
-  float stir = uStir.z * exp(-dot(dp, dp) / (2.0 * sig * sig));
-  float ca = cos(0.8 * stir), sa = sin(0.8 * stir);
-  s = uStir.xy + mat2(ca, sa, -sa, ca) * dp * (1.0 + 1.3 * stir);
+  float sig = 0.24 * uScale;
+  float stir = uStir.z * (1.0 - uSplit) * exp(-dot(dp, dp) / (2.0 * sig * sig));
+  float turn = (0.5 + aSpark.x) * 0.7 * stir;
+  float ca = cos(turn), sa = sin(turn);
+  s = uStir.xy + mat2(ca, sa, -sa, ca) * dp * (1.0 + (0.35 + aSpark.y) * 0.75 * stir);
   gl_Position = vec4(s / uHalf, 0.0, 1.0);
 
   // thinking: a bright head orbits the drawn-in ring
@@ -71,7 +74,7 @@ void main() {
   float depth = clamp(0.55 - Z3 * 0.6, 0.0, 1.0);
   float band = 1.0 + 0.9 * uSpeak * max(0.0, wave);
   // broken into arcs, the ring dims so the hologram's words read over it
-  vAlpha = (1.0 - 0.75 * uSplit) * uDens * band * head * (0.18 + 0.5 * depth) * (0.75 + 0.5 * uAmp) * (1.0 + 0.5 * stir);
+  vAlpha = (1.0 - 0.75 * uSplit) * uDens * band * head * (0.18 + 0.5 * depth) * (0.75 + 0.5 * uAmp) * (1.0 + 0.2 * stir);
   float edge = uHeat * 0.85 + 0.08;
   vHot = 1.0 - smoothstep(edge - 0.02, edge + 0.02, j);
   vCore = (0.6 + 0.25 * f) * uDpr;   // the sharp dot's radius, in device pixels

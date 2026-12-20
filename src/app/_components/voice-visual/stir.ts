@@ -18,7 +18,7 @@ export type Stir = {
 export const HOLD = 0.3;
 /** Per-second rates: the stir comes in quickly, heals slowly, and trails the pointer. */
 const RISE = 5;
-const HEAL = 1.8;
+const HEAL = 2.6;
 const FOLLOW = 9;
 const NEAR = 1e-3;
 
