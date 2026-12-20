@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DIDNT_GET_THAT, parseCommand } from "./index";
+import { DIDNT_GET_THAT, parseCommand, splitDraftsCommand } from "./index";
 import type { ParseContext } from "./types";
 
 const radar = { owner: null, name: "radar" };
@@ -238,5 +238,38 @@ describe("commands", () => {
 
   it("still reads commands during the update", () => {
     expect(parse("next", { duringUpdate: true })).toEqual({ kind: "next" });
+  });
+});
+
+describe("a ramble that is a drafts command", () => {
+  it.each([
+    ["File them.", { kind: "file-all" }],
+    ["File the drafts", { kind: "file-all" }],
+    ["File the draw.", { kind: "file-all" }],
+    ["file 2", { kind: "file", numbers: [2] }],
+    ["Drop to.", { kind: "drop", numbers: [2] }],
+    ["drop 1", { kind: "drop", numbers: [1] }],
+    ["Redo.", { kind: "redo", number: null, words: "" }],
+    ["redo 2", { kind: "redo", number: 2, words: "" }],
+    ["redo 2: shorter", { kind: "redo", number: 2, words: "shorter" }],
+  ])("%s runs and drafts nothing", (text, command) => {
+    expect(splitDraftsCommand(text)).toEqual({ command, rest: "" });
+  });
+
+  it("drafts only the content after a command", () => {
+    expect(
+      splitDraftsCommand("File them, and also the login page is broken."),
+    ).toEqual({
+      command: { kind: "file-all" },
+      rest: "the login page is broken.",
+    });
+  });
+
+  it.each([
+    "The login page is broken.",
+    "I want to file taxes",
+    "Drop the radar sweep, it is slow",
+  ])("leaves %s as a ramble", (text) => {
+    expect(splitDraftsCommand(text)).toEqual({ command: null, rest: text });
   });
 });

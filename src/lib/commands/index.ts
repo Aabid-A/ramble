@@ -8,3 +8,4 @@ export type {
   SettingsCommand,
   Target,
 } from "./types";
+export { splitDraftsCommand, type DraftsCommand } from "./parse";

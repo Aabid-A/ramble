@@ -330,3 +330,52 @@ describe("answering which repo", () => {
     );
   });
 });
+
+describe("a ramble that is a drafts command", () => {
+  const say = (text: string) => async (deps: Deps) => {
+    deps.transcriber.transcribeNew = async () => ({
+      audioId: "a2",
+      text,
+      words: [],
+    });
+    return run(deps);
+  };
+
+  it("runs the command and drafts nothing", async () => {
+    const { deps, calls } = setup(three);
+    await run(deps);
+    const events = await say("File the draw.")(deps);
+    expect(events.map((e) => e.type)).toEqual(["transcription", "command"]);
+    expect(events.at(-1)).toMatchObject({
+      say: expect.stringContaining("Filed 3"),
+    });
+    expect(calls).toHaveLength(3);
+  });
+
+  it("says there are no drafts when none wait", async () => {
+    const { deps } = setup(three);
+    const events = await say("File them.")(deps);
+    expect(events.at(-1)).toMatchObject({
+      type: "command",
+      say: "There are no drafts to file.",
+    });
+    expect(await currentRamble(deps)).toBeNull();
+  });
+
+  it("drafts the content after a command", async () => {
+    const { deps, calls } = setup(three);
+    await run(deps);
+    let drafted = "";
+    deps.drafter.draft = async (segments) => {
+      drafted = segments.map((s) => s.text).join(" ");
+      return { ok: true, drafts: [draft({})], tokens: { input: 1, output: 1 } };
+    };
+    const events = await say("File them, and also the login page is broken.")(
+      deps,
+    );
+    expect(events.at(-1)?.type).toBe("say");
+    expect(drafted).toBe("The login page is broken.");
+    expect(drafted).not.toMatch(/file/i);
+    expect(calls).toEqual([]);
+  });
+});
