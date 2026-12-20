@@ -41,6 +41,7 @@ describe("store", () => {
       focus: [{ owner: null, name: "airmouse" }],
       historyOn: false,
       lastUpdateHeard: "2026-12-18T07:40:00.000Z",
+      micChoice: "USB Mic",
     };
     await store.writeSettings(settings);
     expect(await store.readSettings()).toEqual(settings);

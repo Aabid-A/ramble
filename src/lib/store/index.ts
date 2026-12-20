@@ -24,6 +24,8 @@ export type Settings = {
   historyOn: boolean;
   /** ISO time of the last update heard, or null before the first. */
   lastUpdateHeard: string | null;
+  /** Label of the microphone the owner chose; null means Ramble picks (the built-in over a Bluetooth headset). */
+  micChoice: string | null;
 };
 
 type Vocabulary = {
@@ -67,6 +69,7 @@ export const defaultSettings: Settings = {
   focus: [],
   historyOn: true,
   lastUpdateHeard: null,
+  micChoice: null,
 };
 
 export const defaultVocabulary: Vocabulary = {
@@ -157,6 +160,10 @@ function parseSettings(raw: unknown): Settings {
         : defaultSettings.historyOn,
     lastUpdateHeard:
       typeof raw.lastUpdateHeard === "string" ? raw.lastUpdateHeard : null,
+    micChoice:
+      typeof raw.micChoice === "string" && raw.micChoice !== ""
+        ? raw.micChoice
+        : null,
   };
 }
 

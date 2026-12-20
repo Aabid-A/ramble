@@ -133,9 +133,34 @@ export const api = {
       await post("/api/rambles", { text }),
     ),
 
-  transcribe: async (audio: Blob) =>
+  /** The microphone the owner chose, by label; null when Ramble picks. */
+  micChoice: async (): Promise<string | null> => {
+    const body = await json<unknown>(await fetch("/api/mic"));
+    const choice =
+      typeof body === "object" && body !== null && "choice" in body
+        ? body.choice
+        : null;
+    return typeof choice === "string" ? choice : null;
+  },
+
+  chooseMic: async (choice: string | null): Promise<void> => {
+    const res = await fetch("/api/mic", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ choice }),
+    });
+    if (!res.ok) await json<unknown>(res); // throws an ApiError with the words to show
+  },
+
+  /** `expect` lists the words a short answer is expected to be made of. */
+  transcribe: async (audio: Blob, expect: string[] = []) =>
     json<{ audioId: string; text: string }>(
-      await fetch("/api/transcribe", { method: "POST", body: audio }),
+      await fetch(
+        expect.length > 0
+          ? `/api/transcribe?expect=${encodeURIComponent(expect.join(","))}`
+          : "/api/transcribe",
+        { method: "POST", body: audio },
+      ),
     ),
 
   discardAudio: async (id: string) => {

@@ -11,7 +11,14 @@ import {
   stepHint,
 } from "../voice-visual/level";
 
-import { ApiError } from "./api";
+import { api, ApiError } from "./api";
+import {
+  chooseInput,
+  cleanLabel,
+  constraintsFor,
+  realInputs,
+  type Input,
+} from "./mic";
 
 /** Only ends a forgotten tap; a long ramble with pauses is fine. */
 export const SILENCE_GUARD_MS = 30_000;
@@ -147,16 +154,105 @@ function microphone(): Promise<MediaStream> {
         : ((open = null), microphone()),
     );
   }
-  const asked = navigator.mediaDevices
-    .getUserMedia({ audio: true })
-    .catch(() => {
-      throw new NoMicrophone();
-    });
+  const asked = openMicrophone().catch(() => {
+    throw new NoMicrophone();
+  });
   open = asked;
   asked.catch(() => {
     if (open === asked) open = null;
   });
   return asked;
+}
+
+export type MicInfo = {
+  inUse: string;
+  inputs: Input[];
+  saved: string | null;
+  /** Set when the chosen microphone couldn't be opened and another is in use. */
+  problem: string | null;
+};
+
+let info: MicInfo | null = null;
+const listeners = new Set<(info: MicInfo | null) => void>();
+const setInfo = (next: MicInfo | null) => {
+  info = next;
+  listeners.forEach((l) => l(next));
+};
+
+/** Follows which microphone is in use; calls back at once with what is known. */
+export function watchMicrophone(
+  listener: (info: MicInfo | null) => void,
+): () => void {
+  listeners.add(listener);
+  listener(info);
+  return () => void listeners.delete(listener);
+}
+
+/** The microphone to open: raw audio, and the built-in mic over a Bluetooth headset. */
+async function openMicrophone(): Promise<MediaStream> {
+  const devices = navigator.mediaDevices;
+  const saved = await api.micChoice().catch(() => null);
+  const inputsOf = async (): Promise<Input[]> =>
+    (await devices.enumerateDevices())
+      .filter((d) => d.kind === "audioinput")
+      .map((d) => ({ deviceId: d.deviceId, label: d.label }));
+  let inputs: Input[] = [];
+  try {
+    inputs = await inputsOf();
+  } catch (e) {
+    console.warn("Ramble couldn't list the microphones", e);
+  }
+  // With permission already given the labels are known, so the right device opens at once:
+  // opening the default AirPods first would flip them to hands-free mode and back.
+  const known = inputs.some((i) => i.label !== "");
+  const defaultEntry = inputs.find((i) => i.deviceId === "default");
+  let stream: MediaStream | null = null;
+  let defaultLabel: string | null =
+    known && defaultEntry ? cleanLabel(defaultEntry.label) : null;
+  if (defaultLabel === null) {
+    // first run (no labels yet) or no "default" entry: open the default to learn it
+    stream = await devices.getUserMedia(constraintsFor(null));
+    defaultLabel = stream.getAudioTracks()[0]?.label ?? null;
+    inputs = await inputsOf().catch(() => inputs);
+  }
+  const pick = chooseInput(inputs, saved, defaultLabel);
+  let problem: string | null = null;
+  if (pick && (stream === null || pick.label !== defaultLabel)) {
+    try {
+      const chosen = await devices.getUserMedia(constraintsFor(pick));
+      stream?.getTracks().forEach((t) => t.stop());
+      stream = chosen;
+    } catch (e) {
+      console.warn("Ramble couldn't open the chosen microphone", e);
+      problem = `Couldn't open ${pick.label}.`;
+    }
+  }
+  stream ??= await devices.getUserMedia(constraintsFor(null));
+  const label = stream.getAudioTracks()[0]?.label ?? defaultLabel ?? "";
+  setInfo({
+    inUse: cleanLabel(label),
+    inputs: realInputs(inputs),
+    saved,
+    problem,
+  });
+  return stream;
+}
+
+/**
+ * Saves the owner's choice (null: automatic) and opens that microphone now, so the
+ * panel shows the result. Throws with the words to show when saving or opening fails.
+ */
+export async function chooseMicrophone(label: string | null): Promise<void> {
+  await api.chooseMic(label);
+  releaseMicrophone();
+  const keep = info;
+  try {
+    await microphone();
+  } catch {
+    // nothing is open now: say so, and keep the picker so another input can be chosen
+    if (keep) setInfo({ ...keep, inUse: "", saved: label, problem: null });
+    throw new NoMicrophone("Ramble couldn't open that microphone.");
+  }
 }
 
 /** Lets the microphone go: on Esc, when the page is hidden, and on leaving. */

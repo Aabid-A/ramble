@@ -39,6 +39,7 @@ beforeEach(() => {
     focus: [{ owner: null, name: "radar" }],
     historyOn: true,
     lastUpdateHeard: null,
+    micChoice: null,
   });
   store.updateVocabulary.mockReset();
   store.updateSettings.mockReset();
@@ -102,6 +103,7 @@ describe("GET /api/repos", () => {
       focus: [],
       historyOn: true,
       lastUpdateHeard: null,
+      micChoice: null,
     });
     stubGhWithRadar();
     const res = await GET(refresh());
