@@ -1,12 +1,12 @@
 // Ramble's voice out (one sentence at a time from /api/speech) and the owner's
 // voice in (tap to start, tap to stop, with a guard for a forgotten tap).
 import {
-  adaptiveLevel,
   analyserLevel,
   clearLevelSource,
   rmsOf,
   setLevelSource,
   showHint,
+  speechLevel,
   startHint,
   stepHint,
 } from "../voice-visual/level";
@@ -33,7 +33,7 @@ export function createSpeaker(): Speaker {
   let context: AudioContext | null = null;
   let meter: (() => void) | null = null;
   /** One level for the whole speech, so each sentence starts from what the last learned. */
-  const voice = adaptiveLevel();
+  const voice = speechLevel();
 
   /** Routes the speech through an analyser so the voice visual moves with it. Only once the
    *  graph runs: a suspended graph would silence the speech instead. */
