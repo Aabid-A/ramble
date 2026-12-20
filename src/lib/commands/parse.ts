@@ -1,4 +1,4 @@
-import { NUMBER_WORDS } from "@/lib/spoken-numbers";
+import { NUMBER_HOMOPHONES, NUMBER_WORDS } from "@/lib/spoken-numbers";
 
 import { resolveRepo } from "./repo-names";
 import type {
@@ -12,9 +12,12 @@ import type {
 export const DIDNT_GET_THAT = "I didn't get that. Say next, repeat, or reply.";
 
 const NUM = `(?:\\d+|${Object.keys(NUMBER_WORDS).join("|")})`;
-const NUM_LIST = `${NUM}(?:\\s*,?\\s*(?:and\\s+)?${NUM})*`;
+// Where a number is expected, "to" and "for" are heard for 2 and 4. Only in the
+// first place of a list, so "file one to three" isn't read as 1, 2, 3.
+const NUMH = `(?:${NUM}|${Object.keys(NUMBER_HOMOPHONES).join("|")})`;
+const NUM_LIST = `${NUMH}(?:\\s*,?\\s*(?:and\\s+)?${NUM})*`;
 // "that", "number 3", "item 3", "the radar one". Lazy so a colon after it ends it.
-const TARGET = `(?:that|this|it|(?:number|item|#)\\s*${NUM}|the\\s+.+?\\s+one)`;
+const TARGET = `(?:that|this|it|(?:number|item|#)\\s*${NUMH}|the\\s+.+?\\s+one)`;
 
 const BARE: Record<string, BareKind> = {
   next: "next",
@@ -41,10 +44,14 @@ const BARE: Record<string, BareKind> = {
 };
 
 const toNumber = (token: string): number =>
-  /^\d+$/.test(token) ? Number(token) : (NUMBER_WORDS[token] ?? NaN);
+  /^\d+$/.test(token)
+    ? Number(token)
+    : (NUMBER_WORDS[token] ?? NUMBER_HOMOPHONES[token] ?? NaN);
 
 function numbers(text: string): number[] {
-  return (text.toLowerCase().match(new RegExp(NUM, "g")) ?? []).map(toNumber);
+  return (text.toLowerCase().match(new RegExp(`\\b${NUMH}\\b`, "g")) ?? []).map(
+    toNumber,
+  );
 }
 
 const clean = (words: string) => words.trim().replace(/\s+/g, " ");
@@ -80,7 +87,7 @@ function target(spoken: string | undefined, repo: RepoOf): Target | null {
   if (spoken === undefined) return { kind: "current" };
   const lower = spoken.toLowerCase();
   if (/^(that|this|it)$/.test(lower)) return { kind: "current" };
-  const number = new RegExp(`(${NUM})$`).exec(lower)?.[1];
+  const number = new RegExp(`(${NUMH})$`).exec(lower)?.[1];
   if (number && /^(number|item|#)/.test(lower)) {
     return { kind: "number", n: toNumber(number) };
   }
@@ -137,7 +144,7 @@ function matchCommand(heard: string, repo: RepoOf): Command | null {
   }
 
   const redo = new RegExp(
-    `^redo(?:\\s+(?:number\\s+)?(${NUM}))?\\s*[:,]\\s*(.+)$`,
+    `^redo(?:\\s+(?:number\\s+)?(${NUMH}))?\\s*[:,]\\s*(.+)$`,
     "i",
   ).exec(heard);
   if (redo?.[2]) {

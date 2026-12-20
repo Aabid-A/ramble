@@ -17,6 +17,7 @@ import {
 import {
   createSpeaker,
   NoMicrophone,
+  releaseMicrophone,
   startRecording,
   type Recording,
   type Speaker,
@@ -52,6 +53,7 @@ const NO_MIC =
 const NO_REPOS =
   "No repos pushed to in the last 30 days. Say 'watch' and a repo name.";
 const NOT_CAUGHT = "I didn't catch anything.";
+const BARELY_HEARD = "I barely heard you. Check your microphone.";
 const NOT_TRANSCRIBED =
   "I couldn't transcribe that. Your audio is kept; say 'try again'.";
 const NOT_GOT = "I didn't get that. Say next, repeat, or reply.";
@@ -196,7 +198,9 @@ export function MainScreen() {
     setPhase("working");
     let audio: Blob;
     try {
-      audio = await (await pending).stop();
+      const done = await (await pending).stop();
+      if (!done.heard) return await sayThenIdle(BARELY_HEARD);
+      audio = done.blob;
     } catch {
       return; // no microphone: listen() already said so
     }
@@ -472,6 +476,7 @@ export function MainScreen() {
     speaker().stop();
     recording.current?.then((r) => r.cancel()).catch(() => {});
     recording.current = null;
+    releaseMicrophone();
     answer.current = null;
     setInUpdate(false);
     halted.current = true;
@@ -546,9 +551,15 @@ export function MainScreen() {
       )
         e.preventDefault();
     };
+    const onHidden = () => {
+      if (document.hidden) releaseMicrophone();
+    };
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKeyUp);
+    document.addEventListener("visibilitychange", onHidden);
     return () => {
+      releaseMicrophone();
+      document.removeEventListener("visibilitychange", onHidden);
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("keyup", onKeyUp);
     };
