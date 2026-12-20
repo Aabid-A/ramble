@@ -2,10 +2,13 @@
 // twisted ring ("Orbit", design-references/directions/29/a). The ring is a tube of
 // elliptic cross-section, twisted as it goes round; each particle has a home on its
 // surface and is pushed out along the surface normal by the voice, healing back as
-// the voice fades. Loaded with a dynamic import, so the page pays nothing until it starts.
+// the voice fades. A mouse or pen over the ring stirs the particles near it aside
+// (stir.ts), on top of whatever the voice is doing. Loaded with a dynamic import, so
+// the page pays nothing until it starts.
 import { readLevel } from "./level";
 import { atRest, ease, formFor, type Form, type VisualState } from "./forms";
 import type { Scene } from "./lifecycle";
+import { calm, leave, move, step, stirring } from "./stir";
 
 const COUNT = 14000;
 
@@ -15,6 +18,7 @@ attribute vec2 aSpark;  // j3, j4
 uniform float uT, uAmp, uSpeak, uHeat, uThink, uSpin, uTilt, uYaw, uScale, uDpr, uDens;
 uniform float uSplit, uSegs; // the hologram: how far the ring has broken, into how many arcs
 uniform vec2 uHalf;     // half the canvas in CSS pixels
+uniform vec3 uStir;     // the pointer's stir: x, y in CSS pixels from the centre (y up), power
 const float LIFT = 0.21;
 varying float vAlpha, vHot, vSize, vCore, vGlow;
 
@@ -52,7 +56,17 @@ void main() {
   float X3 = X * cY + Z2 * sY, Z3 = -X * sY + Z2 * cY;
   float f = 4.0 / (4.0 + Z3);
   // the tilted ring sits high in its own frame; LIFT centres it in the canvas
-  gl_Position = vec4(X3 * uScale * f / uHalf.x, -(Y2 * f + LIFT) * uScale / uHalf.y, 0.0, 1.0);
+  vec2 s = vec2(X3 * f, -(Y2 * f + LIFT)) * uScale;
+  // the pointer's stir, on top of every state's own motion: particles near it are pushed
+  // aside and turned a little round it, each by its own amount so they scatter rather
+  // than pile up, and settle back as its power heals. It gives way to the hologram.
+  vec2 dp = s - uStir.xy;
+  float sig = 0.24 * uScale;
+  float stir = uStir.z * (1.0 - uSplit) * exp(-dot(dp, dp) / (2.0 * sig * sig));
+  float turn = (0.5 + aSpark.x) * 0.7 * stir;
+  float ca = cos(turn), sa = sin(turn);
+  s = uStir.xy + mat2(ca, sa, -sa, ca) * dp * (1.0 + (0.35 + aSpark.y) * 0.75 * stir);
+  gl_Position = vec4(s / uHalf, 0.0, 1.0);
 
   // thinking: a bright head orbits the drawn-in ring
   float d = mod(u - uT * 1.4 + 3.14159, 6.28318) - 3.14159;
@@ -60,7 +74,7 @@ void main() {
   float depth = clamp(0.55 - Z3 * 0.6, 0.0, 1.0);
   float band = 1.0 + 0.9 * uSpeak * max(0.0, wave);
   // broken into arcs, the ring dims so the hologram's words read over it
-  vAlpha = (1.0 - 0.75 * uSplit) * uDens * band * head * (0.18 + 0.5 * depth) * (0.75 + 0.5 * uAmp);
+  vAlpha = (1.0 - 0.75 * uSplit) * uDens * band * head * (0.18 + 0.5 * depth) * (0.75 + 0.5 * uAmp) * (1.0 + 0.2 * stir);
   float edge = uHeat * 0.85 + 0.08;
   vHot = 1.0 - smoothstep(edge - 0.02, edge + 0.02, j);
   vCore = (0.6 + 0.25 * f) * uDpr;   // the sharp dot's radius, in device pixels
@@ -134,6 +148,10 @@ export type VoiceScene = Scene & {
   setSplit(segments: number): void;
   /** Pointer position over the window, -1..1 on each axis. */
   look(x: number, y: number): void;
+  /** A mouse or pen moved over the visual, at (x, y) CSS pixels from the canvas's top left. */
+  stir(x: number, y: number): void;
+  /** The pointer left the visual: the stir heals back into the shape. */
+  calm(): void;
 };
 
 export async function build(canvas: HTMLCanvasElement): Promise<VoiceScene> {
@@ -184,6 +202,7 @@ export async function build(canvas: HTMLCanvasElement): Promise<VoiceScene> {
     split: u("uSplit"),
     segs: u("uSegs"),
     half: u("uHalf"),
+    stir: u("uStir"),
     ink: u("uInk"),
     accent: u("uAccent"),
   };
@@ -199,6 +218,8 @@ export async function build(canvas: HTMLCanvasElement): Promise<VoiceScene> {
   let spin = VIEW.spin;
   const gaze = { x: 0, y: 0, toX: 0, toY: 0 };
   const split = { now: 0, to: 0, segs: 1 };
+  const half = { x: 0, y: 0 };
+  let stir = calm();
 
   return {
     setState(next) {
@@ -212,6 +233,12 @@ export async function build(canvas: HTMLCanvasElement): Promise<VoiceScene> {
       gaze.toX = x;
       gaze.toY = y;
     },
+    stir(x, y) {
+      stir = move(stir, x - half.x, half.y - y);
+    },
+    calm() {
+      stir = leave(stir);
+    },
     resize(width, height, dpr) {
       gl.viewport(0, 0, canvas.width, canvas.height);
       const scale = Math.min(width / 3.3, height / 2);
@@ -219,6 +246,8 @@ export async function build(canvas: HTMLCanvasElement): Promise<VoiceScene> {
       gl.uniform1f(uni.dpr, dpr);
       gl.uniform1f(uni.dens, Math.max(0.28, Math.min(1, (scale / 160) ** 1.6)));
       gl.uniform2f(uni.half, width / 2, height / 2);
+      half.x = width / 2;
+      half.y = height / 2;
     },
     render(dt) {
       const target = formFor(state, readLevel());
@@ -229,6 +258,7 @@ export async function build(canvas: HTMLCanvasElement): Promise<VoiceScene> {
       gaze.x += (gaze.toX - gaze.x) * k;
       gaze.y += (gaze.toY - gaze.y) * k;
       split.now += (split.to - split.now) * (1 - Math.exp(-dt * 2.5));
+      stir = step(stir, dt);
 
       gl.uniform1f(uni.t, t);
       gl.uniform1f(uni.amp, form.amp);
@@ -240,6 +270,7 @@ export async function build(canvas: HTMLCanvasElement): Promise<VoiceScene> {
       gl.uniform1f(uni.segs, split.segs);
       gl.uniform1f(uni.tilt, VIEW.tilt + gaze.y * GAZE.tilt);
       gl.uniform1f(uni.yaw, VIEW.yaw + gaze.x * GAZE.yaw);
+      gl.uniform3f(uni.stir, stir.x, stir.y, stir.power);
       gl.clear(gl.COLOR_BUFFER_BIT);
       gl.drawArrays(gl.POINTS, 0, COUNT);
 
@@ -247,7 +278,7 @@ export async function build(canvas: HTMLCanvasElement): Promise<VoiceScene> {
         Math.abs(gaze.toX - gaze.x) > 1e-3 ||
         Math.abs(gaze.toY - gaze.y) > 1e-3;
       const breaking = Math.abs(split.to - split.now) > 1e-3;
-      return looking || breaking || !atRest(form, target);
+      return looking || breaking || stirring(stir) || !atRest(form, target);
     },
     dispose() {
       buffers.forEach((b) => gl.deleteBuffer(b));
