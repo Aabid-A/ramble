@@ -137,6 +137,7 @@ export function MainScreen() {
   /** Speaks one sentence; true once spoken, false if stopped or it failed. */
   const say = async (text: string): Promise<boolean> => {
     if (halted.current) {
+      answer.current = null; // a read-back nobody heard can't be answered
       idle();
       return false;
     }
@@ -393,6 +394,7 @@ export function MainScreen() {
         return ask(event.say, { kind: "ramble-answer" });
       }
     }
+    idle(); // the stream ended without a read-back
   };
 
   const onRambleAnswer = async (text: string) => {
@@ -446,7 +448,10 @@ export function MainScreen() {
     answer.current = null;
     setInUpdate(false);
     halted.current = true;
-    idle();
+    // Work still loading keeps the screen busy, so no new tap can start beside
+    // it; it reaches the halted say() and goes idle by itself.
+    if (phaseRef.current === "working") setLabel("Stopping");
+    else idle();
   };
 
   const fileDrafts = () => {

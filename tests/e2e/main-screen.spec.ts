@@ -108,6 +108,8 @@ type Fakes = {
   rambleStream: object[];
   /** A sentence whose audio never arrives, so it is still playing when the owner taps. */
   hold?: string;
+  /** Holds the reply "prepare" request until this settles. */
+  prepareGate?: Promise<void>;
 };
 
 async function fake(page: Page, f: Fakes) {
@@ -165,9 +167,10 @@ async function fake(page: Page, f: Fakes) {
       index: 0,
     });
   });
-  await page.route("**/api/replies", (r) => {
+  await page.route("**/api/replies", async (r) => {
     const body = r.request().postDataJSON() as { step: string };
     if (body.step === "prepare") {
+      await f.prepareGate;
       return json(r, {
         ok: true,
         action: {
@@ -320,6 +323,58 @@ test("play update, revise, yes: Sent, and the update ends", async ({
     { heard: { through: update.until } },
   ]);
   await page.screenshot({ path: ".artifacts/e2e/sent.png", fullPage: true });
+});
+
+test("Esc while a reply is prepared: nothing spoken, nothing sent", async ({
+  page,
+}) => {
+  let release = () => {};
+  const f: Fakes = {
+    spoken: [],
+    writes: [],
+    heard: ["revise: make the sweep slower", "yes"],
+    rambleStream: [],
+    hold: ITEM,
+    prepareGate: new Promise<void>((done) => (release = done)),
+  };
+  await fake(page, f);
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
+
+  await page.keyboard.press("u");
+  await expect(page.locator('li[aria-current="true"]')).toContainText(
+    "radar: PR 14",
+  );
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("status")).toContainText("Listening");
+  const prepare = page.waitForRequest(
+    (req) =>
+      req.url().endsWith("/api/replies") &&
+      (req.postDataJSON() as { step: string }).step === "prepare",
+  );
+  await page.keyboard.press("Space");
+  await prepare;
+
+  // Esc while the work loads: the screen says so and ignores new taps.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("status")).toContainText("Stopping");
+  await page.keyboard.press("Space");
+  await expect(page.getByRole("status")).not.toContainText("Listening");
+
+  release();
+  await expect(
+    page.getByRole("button", { name: /Start a ramble/ }),
+  ).toBeVisible();
+  const readBack = "Revise on radar PR 14: make the sweep slower. Send?";
+  expect(f.spoken).not.toContain(readBack);
+  await expect(page.getByText(readBack)).toHaveCount(0);
+
+  // The next Space starts a new ramble, not an answer to the unheard read-back.
+  await page.keyboard.press("Space");
+  await expect(
+    page.getByRole("button", { name: /Stop and draft/ }),
+  ).toBeVisible();
+  expect(f.writes).toEqual([]);
 });
 
 test("whisper missing: the error names the next step", async ({ page }) => {
