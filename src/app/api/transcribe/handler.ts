@@ -1,5 +1,6 @@
 // One HTTP request, one transcription. POST with the recorded audio as the body
 // transcribes it and keeps it; POST ?retry=<audioId> runs the kept audio again;
+// POST ?live=1 transcribes the audio so far for live text and keeps nothing;
 // DELETE ?id=<audioId> drops it once the ramble is filed or dropped.
 
 import {
@@ -44,6 +45,14 @@ export async function handleTranscribe(
     if (audio.byteLength > maxAudioBytes) {
       return failure(413, "no-audio", "The recording is too large.");
     }
+    if (url.searchParams.get("live") === "1") {
+      const text = await transcriber.transcribeSoFar(
+        audio,
+        vocabulary,
+        expected,
+      );
+      return json({ text });
+    }
     return json(await transcriber.transcribeNew(audio, vocabulary, expected));
   } catch (error) {
     if (error instanceof TranscriptionError) {
@@ -52,7 +61,9 @@ export async function handleTranscribe(
           ? 400
           : error.code === "unknown-audio"
             ? 404
-            : 500;
+            : error.code === "no-live-model"
+              ? 503
+              : 500;
       return Response.json(
         { error: error.code, message: error.message, audioId: error.audioId },
         { status, headers: { "Cache-Control": "no-store" } },

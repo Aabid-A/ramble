@@ -163,6 +163,14 @@ export const api = {
       ),
     ),
 
+  /** Live text: the audio so far, transcribed by the small model; nothing is kept. */
+  live: async (audio: Blob) =>
+    (
+      await json<{ text: string }>(
+        await fetch("/api/transcribe?live=1", { method: "POST", body: audio }),
+      )
+    ).text,
+
   discardAudio: async (id: string) => {
     await fetch(`/api/transcribe?id=${encodeURIComponent(id)}`, {
       method: "DELETE",

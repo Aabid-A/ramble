@@ -103,3 +103,10 @@
   gap: 0.5rem;
   margin-bottom: 1rem;
 }
+/* the command that turns live text on: one tap selects all of it for copying */
+.sp-live-off code {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+  user-select: all;
+}

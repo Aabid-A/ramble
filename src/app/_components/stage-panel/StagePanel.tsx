@@ -93,6 +93,7 @@ export function StagePanel({
   current,
   busy,
   onEditWord,
+  liveOff,
 }: {
   open: boolean;
   onToggle: () => void;
@@ -101,6 +102,8 @@ export function StagePanel({
   current: string | null;
   busy: boolean;
   onEditWord: (heard: string, meant: string) => void;
+  /** Why live text is off, with the command that turns it on; null while it works. */
+  liveOff: string | null;
 }) {
   const { views } = stages;
   return (
@@ -118,6 +121,15 @@ export function StagePanel({
       {open && (
         <div id="stage-panel" className="ms-rail-body">
           <MicChoice busy={busy} />
+          {liveOff && (
+            <p className="ms-muted sp-live-off">
+              {liveOff
+                .split("`")
+                .map((part, i) =>
+                  i % 2 === 1 ? <code key={i}>{part}</code> : part,
+                )}
+            </p>
+          )}
           {views.length === 0 ? (
             <p className="ms-muted">
               Your first ramble&apos;s stages show up here.

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   TranscriptionError,
+  noLiveModelMessage,
   type Transcriber,
   type VocabularyWords,
 } from "@/lib/transcription";
@@ -18,6 +19,7 @@ const ok: Transcriber = {
   transcribeNew: async () => result,
   retry: async () => result,
   discard: async () => undefined,
+  transcribeSoFar: async () => "hi so far",
 };
 const read = async () => vocabulary;
 
@@ -63,6 +65,40 @@ describe("handleTranscribe", () => {
       error: "not-installed",
       message: "msg",
       audioId: "a",
+    });
+  });
+
+  it("transcribes the audio so far for live text", async () => {
+    const response = await handleTranscribe(
+      new Request("http://x/api/transcribe?live=1", {
+        method: "POST",
+        body: "abc",
+      }),
+      ok,
+      read,
+    );
+    expect(await response.json()).toEqual({ text: "hi so far" });
+  });
+
+  it("says live text is off, with the command, when its model is missing", async () => {
+    const missing: Transcriber = {
+      ...ok,
+      transcribeSoFar: async () => {
+        throw new TranscriptionError("no-live-model", noLiveModelMessage);
+      },
+    };
+    const response = await handleTranscribe(
+      new Request("http://x/api/transcribe?live=1", {
+        method: "POST",
+        body: "abc",
+      }),
+      missing,
+      read,
+    );
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      error: "no-live-model",
+      message: noLiveModelMessage,
     });
   });
 });

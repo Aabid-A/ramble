@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { ReplyRequest } from "@/lib/replies";
+import type { LiveTextStop, LiveWords } from "@/lib/transcription/partial";
 
 import {
   api,
@@ -23,6 +24,7 @@ import {
   type Speaker,
 } from "./audio";
 import { Drift } from "./Drift";
+import { LiveText } from "./LiveText";
 import {
   DraftsPanel,
   RepoStrip,
@@ -74,6 +76,12 @@ const WAITING_ANSWER = "Say yes, no, drop or redo";
 /** whisper prints `[BLANK_AUDIO]` and the like for silence. */
 const spoken = (text: string) => text.replace(/\[[^\]]*\]/g, "").trim();
 
+/** The transcription in live text's place: every word is final, so none is dimmed. */
+const finalWords = (text: string): LiveWords => {
+  const words = spoken(text).split(/\s+/).filter(Boolean);
+  return { words, confirmed: words.length };
+};
+
 const NEXT_LABEL: Record<string, string> = {
   cleaning: "Splitting",
   splitting: "Matching repos",
@@ -111,6 +119,10 @@ export function MainScreen() {
   const gathering = useRef(false);
   /** The input has stayed near silent since listening started. */
   const [cantHear, setCantHear] = useState(false);
+  /** The words heard so far while listening, then the transcription while working. */
+  const [live, setLive] = useState<LiveWords | null>(null);
+  /** Why live text is off, with the command that turns it on. */
+  const [liveOff, setLiveOff] = useState<string | null>(null);
   const [playing, setPlaying] = useState<number | null>(null);
   const [updatePlaying, setUpdatePlaying] = useState(false);
   const [showUpdate, setShowUpdate] = useState(false);
@@ -232,8 +244,15 @@ export function MainScreen() {
     setPurposeKind(next.kind);
     setError(null);
     setLabel(next.kind === "ramble-answer" ? WAITING_ANSWER : "Listening");
+    setLive(null);
     setPhase("listening");
-    const started = startRecording(() => void finishListening(), setCantHear);
+    const started = startRecording(() => void finishListening(), setCantHear, {
+      onWords: (words) => {
+        setLive(words);
+        setLiveOff(null);
+      },
+      onStop: liveTextStopped,
+    });
     recording.current = started;
     try {
       await started;
@@ -244,6 +263,14 @@ export function MainScreen() {
         idle();
       } else fail(e);
     }
+  };
+
+  /** Listening goes on without live text; a missing model is named in the stage panel. */
+  const liveTextStopped = (why: LiveTextStop) => {
+    if (why.reason === "slow") return; // the final transcription still comes
+    if (why.error instanceof ApiError && why.error.code === "no-live-model")
+      setLiveOff(why.error.message);
+    else console.warn("Live text stopped", why.error);
   };
 
   const finishListening = async () => {
@@ -289,6 +316,7 @@ export function MainScreen() {
     try {
       const t = await api.transcribe(audio, expect);
       void api.discardAudio(t.audioId);
+      setLive(finalWords(t.text));
       const text = spoken(t.text);
       if (text === "") {
         await sayThenIdle(NOT_CAUGHT);
@@ -499,6 +527,7 @@ export function MainScreen() {
         return idle();
       }
       if (event.type === "transcription") {
+        setLive(finalWords(event.text));
         if (spoken(event.text) === "") {
           abort.abort();
           void api.discardAudio(event.audioId);
@@ -761,6 +790,7 @@ export function MainScreen() {
           current={stageNow}
           busy={phase !== "idle"}
           onEditWord={editWord}
+          liveOff={liveOff}
         />
 
         <main className="ms-main">
@@ -786,6 +816,9 @@ export function MainScreen() {
                 </span>
               )}
             </p>
+            {live && (listening || phase === "working") && (
+              <LiveText words={live} />
+            )}
             {error && (
               <p className="ms-error" role="alert">
                 {error}

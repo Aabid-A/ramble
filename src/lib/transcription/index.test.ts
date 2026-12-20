@@ -8,6 +8,7 @@ import {
   buildPrompt,
   createTranscriber,
   missingModelMessage,
+  noLiveModelMessage,
   parseWords,
   type Run,
 } from ".";
@@ -30,7 +31,9 @@ const whisperJson = {
 async function setup(run?: Run) {
   const dir = await mkdtemp(join(tmpdir(), "ramble-test-"));
   const modelPath = join(dir, "model.bin");
+  const liveModelPath = join(dir, "live.bin");
   await writeFile(modelPath, "x");
+  await writeFile(liveModelPath, "x");
   const calls: { file: string; args: readonly string[] }[] = [];
   const fake: Run =
     run ??
@@ -45,7 +48,12 @@ async function setup(run?: Run) {
   return {
     calls,
     audioDir,
-    transcriber: createTranscriber({ run: fake, audioDir, modelPath }),
+    transcriber: createTranscriber({
+      run: fake,
+      audioDir,
+      modelPath,
+      liveModelPath,
+    }),
   };
 }
 
@@ -187,5 +195,42 @@ describe("transcriber", () => {
     await expect(
       transcriber.retry("../../etc/passwd", vocabulary),
     ).rejects.toMatchObject({ code: "unknown-audio" });
+  });
+});
+
+describe("live text", () => {
+  it("transcribes the audio so far with the small model and keeps nothing", async () => {
+    const { transcriber, calls, audioDir } = await setup();
+    const text = await transcriber.transcribeSoFar(
+      new Uint8Array([1, 2]),
+      vocabulary,
+    );
+    expect(text).toBe("Hello, world");
+    const whisper = calls.find((c) => c.file === "whisper-cli")!;
+    expect(whisper.args[whisper.args.indexOf("-m") + 1]).toMatch(/live\.bin$/);
+    expect(whisper.args[whisper.args.indexOf("--prompt") + 1]).toBe(
+      buildPrompt(vocabulary),
+    );
+    await expect(readdir(audioDir)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("says it is off, with the download command, when the small model is missing", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "ramble-test-"));
+    const calls: string[] = [];
+    const transcriber = createTranscriber({
+      run: async (file) => void calls.push(file),
+      audioDir: join(dir, "audio"),
+      liveModelPath: join(dir, "absent.bin"),
+    });
+    await expect(
+      transcriber.transcribeSoFar(new Uint8Array([1]), vocabulary),
+    ).rejects.toMatchObject({
+      code: "no-live-model",
+      message: noLiveModelMessage,
+    });
+    expect(calls).toEqual([]); // nothing runs: listening goes on as before
+    expect(noLiveModelMessage).toContain(
+      "curl --create-dirs -L -o ~/.ramble/models/ggml-base.en-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin",
+    );
   });
 });

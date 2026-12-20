@@ -21,13 +21,18 @@ export type TranscriptionErrorCode =
   | "no-audio"
   | "unknown-audio"
   | "convert-failed"
-  | "whisper-failed";
+  | "whisper-failed"
+  | "no-live-model";
 
 export const notInstalledMessage =
   "whisper.cpp isn't installed. Run `brew install whisper.cpp`, then reload. Your audio is kept.";
 
 export const missingModelMessage =
   "The speech model isn't installed: ~/.ramble/models/ggml-large-v3-turbo-q5_0.bin is missing. Run `mkdir -p ~/.ramble/models && curl -L -o ~/.ramble/models/ggml-large-v3-turbo-q5_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin`, then reload. Your audio is kept.";
+
+export const liveModelFileName = "ggml-base.en-q5_1.bin";
+
+export const noLiveModelMessage = `Live text is off: ~/.ramble/models/${liveModelFileName} is missing. To turn it on, run \`curl --create-dirs -L -o ~/.ramble/models/${liveModelFileName} https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${liveModelFileName}\`.`;
 
 export class TranscriptionError extends Error {
   readonly code: TranscriptionErrorCode;
@@ -172,6 +177,8 @@ type Settings = {
   /** Where kept audio lives. */
   audioDir?: string;
   modelPath?: string;
+  /** The small model live text uses. */
+  liveModelPath?: string;
 };
 
 export type Transcriber = {
@@ -189,6 +196,15 @@ export type Transcriber = {
   ): Promise<Transcription>;
   /** Deletes the kept audio once the ramble is filed or dropped. */
   discard(audioId: string): Promise<void>;
+  /**
+   * Live text: transcribes the audio so far with the small, fast model and keeps
+   * nothing. Throws `no-live-model` when that model isn't installed.
+   */
+  transcribeSoFar(
+    audio: Uint8Array,
+    vocabulary: VocabularyWords,
+    expected?: readonly string[],
+  ): Promise<string>;
 };
 
 const audioIdPattern =
@@ -197,8 +213,10 @@ const audioIdPattern =
 export function createTranscriber(settings: Settings = {}): Transcriber {
   const run = settings.run ?? runProgram;
   const audioDir = settings.audioDir ?? join(tmpdir(), "ramble-audio");
-  const modelPath =
-    settings.modelPath ?? join(homedir(), ".ramble", "models", modelFileName);
+  const models = join(homedir(), ".ramble", "models");
+  const modelPath = settings.modelPath ?? join(models, modelFileName);
+  const liveModelPath =
+    settings.liveModelPath ?? join(models, liveModelFileName);
 
   const pathOf = (id: string) => join(audioDir, id);
 
@@ -220,79 +238,89 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
     return pathOf(id);
   }
 
+  /** Converts `input` and runs whisper-cli with `model`; its files go in `work`. */
+  async function wordsOf(
+    input: string,
+    work: string,
+    model: string,
+    prompt: string,
+    id?: string,
+  ): Promise<Word[]> {
+    const wav = join(work, "audio.wav");
+    try {
+      await run("ffmpeg", ffmpegArgs(input, wav));
+    } catch (cause) {
+      if (isMissing(cause)) {
+        throw new TranscriptionError(
+          "convert-failed",
+          "ffmpeg isn't installed. Run `brew install ffmpeg`, then reload. Your audio is kept.",
+          { cause, audioId: id },
+        );
+      }
+      throw new TranscriptionError(
+        "convert-failed",
+        "ffmpeg could not read the recording. Your audio is kept; try again.",
+        { cause, audioId: id },
+      );
+    }
+
+    try {
+      await stat(model);
+    } catch (cause) {
+      throw new TranscriptionError("not-installed", missingModelMessage, {
+        cause,
+        audioId: id,
+      });
+    }
+
+    const base = join(work, "out");
+    try {
+      await run("whisper-cli", whisperArgs(model, wav, base, prompt));
+    } catch (cause) {
+      if (isMissing(cause)) {
+        throw new TranscriptionError("not-installed", notInstalledMessage, {
+          cause,
+          audioId: id,
+        });
+      }
+      throw new TranscriptionError(
+        "whisper-failed",
+        "whisper.cpp could not finish. Your audio is kept; try again.",
+        { cause, audioId: id },
+      );
+    }
+
+    try {
+      return parseWords(JSON.parse(await readFile(`${base}.json`, "utf8")));
+    } catch (cause) {
+      throw new TranscriptionError(
+        "whisper-failed",
+        "whisper.cpp gave no readable result. Your audio is kept; try again.",
+        { cause, audioId: id },
+      );
+    }
+  }
+
+  /** A folder for one run's files, removed after `job` finishes. */
+  async function inWorkFolder<T>(job: (work: string) => Promise<T>) {
+    const work = await mkdtemp(join(tmpdir(), "ramble-whisper-"));
+    try {
+      return await job(work);
+    } finally {
+      await rm(work, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+
   async function transcribeFile(
     id: string,
     vocabulary: VocabularyWords,
     expected: readonly string[],
   ): Promise<Transcription> {
-    const input = pathOf(id);
-    const work = await mkdtemp(join(tmpdir(), "ramble-whisper-"));
-    try {
-      const wav = join(work, "audio.wav");
-      try {
-        await run("ffmpeg", ffmpegArgs(input, wav));
-      } catch (cause) {
-        if (isMissing(cause)) {
-          throw new TranscriptionError(
-            "convert-failed",
-            "ffmpeg isn't installed. Run `brew install ffmpeg`, then reload. Your audio is kept.",
-            { cause, audioId: id },
-          );
-        }
-        throw new TranscriptionError(
-          "convert-failed",
-          "ffmpeg could not read the recording. Your audio is kept; try again.",
-          { cause, audioId: id },
-        );
-      }
-
-      try {
-        await stat(modelPath);
-      } catch (cause) {
-        throw new TranscriptionError("not-installed", missingModelMessage, {
-          cause,
-          audioId: id,
-        });
-      }
-
-      const base = join(work, "out");
-      try {
-        await run(
-          "whisper-cli",
-          whisperArgs(modelPath, wav, base, buildPrompt(vocabulary, expected)),
-        );
-      } catch (cause) {
-        if (isMissing(cause)) {
-          throw new TranscriptionError("not-installed", notInstalledMessage, {
-            cause,
-            audioId: id,
-          });
-        }
-        throw new TranscriptionError(
-          "whisper-failed",
-          "whisper.cpp could not finish. Your audio is kept; try again.",
-          { cause, audioId: id },
-        );
-      }
-
-      let words: Word[];
-      try {
-        words = parseWords(JSON.parse(await readFile(`${base}.json`, "utf8")));
-      } catch (cause) {
-        throw new TranscriptionError(
-          "whisper-failed",
-          "whisper.cpp gave no readable result. Your audio is kept; try again.",
-          { cause, audioId: id },
-        );
-      }
-      return {
-        audioId: id,
-        text: words.map((w) => w.text).join(" "),
-        words,
-      };
-    } finally {
-      await rm(work, { recursive: true, force: true }).catch(() => undefined);
-    }
+    const prompt = buildPrompt(vocabulary, expected);
+    const words = await inWorkFolder((work) =>
+      wordsOf(pathOf(id), work, modelPath, prompt, id),
+    );
+    return { audioId: id, text: textOf(words), words };
   }
 
   return {
@@ -313,8 +341,26 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
       if (!audioIdPattern.test(audioId)) return;
       await rm(pathOf(audioId), { force: true });
     },
+    async transcribeSoFar(audio, vocabulary, expected = []) {
+      try {
+        await stat(liveModelPath);
+      } catch (cause) {
+        throw new TranscriptionError("no-live-model", noLiveModelMessage, {
+          cause,
+        });
+      }
+      if (audio.byteLength === 0) return "";
+      const prompt = buildPrompt(vocabulary, expected);
+      return inWorkFolder(async (work) => {
+        const input = join(work, "so-far");
+        await writeFile(input, audio);
+        return textOf(await wordsOf(input, work, liveModelPath, prompt));
+      });
+    },
   };
 }
+
+const textOf = (words: readonly Word[]) => words.map((w) => w.text).join(" ");
 
 function isMissing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";

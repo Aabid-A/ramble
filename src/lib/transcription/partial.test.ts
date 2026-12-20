@@ -1,0 +1,151 @@
+// The live text scheduler with a fake transcriber on a fake clock: one pass at a
+// time, about once a second, stopping for good after a slow or failed pass.
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  agreedWords,
+  startLiveText,
+  type LiveTextStop,
+  type LiveWords,
+} from "./partial";
+
+/** A fake transcriber: each pass takes `took(n)` ms and says `said(n)`, n from 0. */
+function fakeTranscriber(
+  took: (n: number) => number,
+  said: (n: number) => string | null = (n) =>
+    ["one", "one two", "one two three", "one two three four"][n] ?? "more",
+) {
+  let running = 0;
+  const seen = { passes: 0, mostAtOnce: 0, startedAt: [] as number[] };
+  const pass = () => {
+    const n = seen.passes++;
+    seen.startedAt.push(performance.now());
+    running++;
+    seen.mostAtOnce = Math.max(seen.mostAtOnce, running);
+    return new Promise<string | null>((resolve) =>
+      setTimeout(() => {
+        running--;
+        resolve(said(n));
+      }, took(n)),
+    );
+  };
+  return { pass, seen };
+}
+
+function live(pass: () => Promise<string | null>) {
+  const words: LiveWords[] = [];
+  const stops: LiveTextStop[] = [];
+  const t0 = performance.now();
+  const handle = startLiveText({
+    pass,
+    onWords: (w) => words.push(w),
+    onStop: (why) => stops.push(why),
+  });
+  return { words, stops, handle, t0 };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("startLiveText", () => {
+  it("runs a pass about once a second and shows its words", async () => {
+    const t = fakeTranscriber(() => 300);
+    const { words, stops, handle, t0 } = live(t.pass);
+    await vi.advanceTimersByTimeAsync(999);
+    expect(t.seen.passes).toBe(0); // the first second has little to hear
+    await vi.advanceTimersByTimeAsync(3200);
+    expect(t.seen.startedAt.map((ms) => ms - t0)).toEqual([
+      1000, 2000, 3000, 4000,
+    ]);
+    expect(words.map((w) => w.words.join(" "))).toEqual([
+      "one",
+      "one two",
+      "one two three",
+    ]);
+    expect(stops).toEqual([]);
+    handle.stop();
+  });
+
+  it("never stacks a pass on one still running", async () => {
+    // 1.2 s passes: slower than the beat, not slow enough to stop
+    const t = fakeTranscriber(() => 1200);
+    const { stops, handle, t0 } = live(t.pass);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(t.seen.mostAtOnce).toBe(1);
+    // each starts the moment the last one ends
+    expect(t.seen.startedAt.map((ms) => ms - t0)).toEqual([
+      1000, 2200, 3400, 4600, 5800,
+    ]);
+    expect(stops).toEqual([]);
+    handle.stop();
+  });
+
+  it("stops for the rest of the recording after a pass slower than 1.5 s", async () => {
+    const t = fakeTranscriber((n) => (n === 1 ? 1600 : 200));
+    const { words, stops } = live(t.pass);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(t.seen.passes).toBe(2);
+    expect(stops).toEqual([{ reason: "slow", ms: 1600 }]);
+    // the slow pass's words still show; nothing comes after them
+    expect(words.at(-1)?.words).toEqual(["one", "two"]);
+  });
+
+  it("stops after a failed pass, and says why once", async () => {
+    let n = 0;
+    const failure = new Error("no model");
+    const { words, stops } = live(() =>
+      n++ === 0 ? Promise.resolve("hello") : Promise.reject(failure),
+    );
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(n).toBe(2);
+    expect(words).toHaveLength(1);
+    expect(stops).toEqual([{ reason: "failed", error: failure }]);
+  });
+
+  it("drops a pass still running when listening stops", async () => {
+    const t = fakeTranscriber(() => 800);
+    const { words, stops, handle } = live(t.pass);
+    await vi.advanceTimersByTimeAsync(1500); // the first pass is half done
+    handle.stop();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(t.seen.passes).toBe(1);
+    expect(words).toEqual([]); // it can't land over the final transcription
+    expect(stops).toEqual([]);
+  });
+
+  it("keeps going, showing nothing, while there is no audio to send", async () => {
+    const t = fakeTranscriber(
+      () => 0,
+      (n) => (n < 2 ? null : "hi"),
+    );
+    const { words, handle } = live(t.pass);
+    await vi.advanceTimersByTimeAsync(3100);
+    expect(t.seen.passes).toBe(3);
+    expect(words).toEqual([{ words: ["hi"], confirmed: 0 }]);
+    handle.stop();
+  });
+
+  it("marks the words the pass before also heard as confirmed", async () => {
+    const said = ["Smooth the", "smooth the cursor", "Smooth, the curse or"];
+    const t = fakeTranscriber(
+      () => 100,
+      (n) => said[n] ?? null,
+    );
+    const { words, handle } = live(t.pass);
+    await vi.advanceTimersByTimeAsync(3500);
+    expect(words.map((w) => w.confirmed)).toEqual([0, 2, 2]);
+    handle.stop();
+  });
+});
+
+describe("agreedWords", () => {
+  it("counts the leading words two passes share, ignoring case and punctuation", () => {
+    expect(agreedWords(["Hello,", "world"], ["hello", "world."])).toBe(2);
+    expect(agreedWords(["one", "two"], ["one", "too", "two"])).toBe(1);
+    expect(agreedWords([], ["one"])).toBe(0);
+  });
+});

@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readLevel, type Level } from "../voice-visual/level";
 
+import type { LiveWords } from "@/lib/transcription/partial";
+
 import { createSpeaker, startRecording } from "./audio";
 
 /** The microphone's RMS at a time in ms since the recording started. */
@@ -45,6 +47,10 @@ class FakeAudio {
 }
 
 class FakeRecorder {
+  static last: FakeRecorder | null = null;
+  constructor() {
+    FakeRecorder.last = this;
+  }
   mimeType = "audio/webm";
   ondataavailable: ((e: { data: Blob }) => void) | null = null;
   onstop: (() => void) | null = null;
@@ -149,6 +155,42 @@ describe("startRecording's silence hint", () => {
     // and the timer is gone: nothing more arrives
     vi.advanceTimersByTime(5000);
     expect(cancelled.hints).toEqual([true, false]);
+  });
+});
+
+describe("live text while recording", () => {
+  it("sends the audio so far about once a second, and nothing after stop", async () => {
+    const sent: Blob[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string, init?: { body?: unknown }) => {
+        if (url === "/api/transcribe?live=1" && init?.body instanceof Blob)
+          sent.push(init.body);
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ text: "hello there" }),
+        });
+      }),
+    );
+    const words: LiveWords[] = [];
+    const recording = await startRecording(
+      () => {},
+      () => {},
+      { onWords: (w) => words.push(w) },
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent).toEqual([]); // no audio yet, so nothing is sent
+
+    FakeRecorder.last!.ondataavailable!({ data: new Blob(["a"]) });
+    FakeRecorder.last!.ondataavailable!({ data: new Blob(["b"]) });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.size).toBe(2); // every chunk so far, as one file
+    expect(words).toEqual([{ words: ["hello", "there"], confirmed: 0 }]);
+
+    await recording.stop();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(sent).toHaveLength(1);
   });
 });
 

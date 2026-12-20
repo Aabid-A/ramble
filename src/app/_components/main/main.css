@@ -262,6 +262,15 @@
 .ms-hint:empty::before {
   content: "\00a0";
 }
+/* live text: the words heard so far; the newest are dimmer until the next pass agrees */
+.ms-live {
+  max-width: var(--measure);
+  font-size: var(--text-read);
+  color: var(--ink);
+}
+.ms-live-new {
+  color: var(--ink-muted);
+}
 .ms-said {
   max-width: var(--measure);
   font-size: var(--text-read);
