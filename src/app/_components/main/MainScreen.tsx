@@ -49,6 +49,12 @@ type Purpose =
   | { kind: "reply"; action: ReplyAction; item: Item; request: ReplyRequest }
   | { kind: "ramble-answer"; prefix?: string };
 
+/** Read outside the component body: the lint rules treat the clock as impure there. */
+const now = () => performance.now();
+
+/** Away from the window this long, the header count is gathered again. */
+const AWAY_MS = 5 * 60 * 1000;
+
 const NO_MIC =
   "Ramble can't hear you. Allow the microphone for localhost in your browser settings.";
 const NO_REPOS =
@@ -79,7 +85,9 @@ export function MainScreen() {
   const [error, setError] = useState<string | null>(null);
   const [repos, setRepos] = useState<Repo[] | null>(null);
   const [update, setUpdateState] = useState<Update | null>(null);
-  const [heard, setHeard] = useState(false);
+  const [heard, setHeardState] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const gathering = useRef(false);
   const [playing, setPlaying] = useState<number | null>(null);
   const [updatePlaying, setUpdatePlaying] = useState(false);
   const [showUpdate, setShowUpdate] = useState(false);
@@ -104,6 +112,12 @@ export function MainScreen() {
   const phaseRef = useRef<Phase>("idle");
   const updateRef = useRef<Update | null>(null);
   const rambleRef = useRef<Ramble | null>(null);
+  /** The update was played to its end (or cut short with "enough"): U gathers a fresh one. */
+  const heardRef = useRef(false);
+  /** The newest gather; an older one that lands late is dropped. */
+  const gatherId = useRef(0);
+  /** U was pressed while a gather was in flight: play the update the moment it arrives. */
+  const playOnArrival = useRef(false);
   const speakerRef = useRef<Speaker | null>(null);
   /** The recording, from the tap that starts it; a second tap may come before the microphone is ready. */
   const recording = useRef<Promise<Recording> | null>(null);
@@ -121,11 +135,16 @@ export function MainScreen() {
     talk: () => void;
     play: () => void;
     stop: () => void;
+    gather: () => Promise<void>;
   } | null>(null);
 
   const setPhase = (next: Phase) => {
     phaseRef.current = next;
     setPhaseState(next);
+  };
+  const setHeard = (on: boolean) => {
+    heardRef.current = on;
+    setHeardState(on);
   };
   const setUpdate = (next: Update) => {
     updateRef.current = next;
@@ -257,6 +276,38 @@ export function MainScreen() {
       (it) => it.sentence === u.sentences[pos.current],
     );
     return i === -1 ? null : i;
+  };
+
+  /** Gathers the update from GitHub again; U plays it on arrival if pressed meanwhile. */
+  const gather = async (): Promise<void> => {
+    const id = ++gatherId.current;
+    const opened = now();
+    gathering.current = true;
+    setChecking(true);
+    try {
+      const u = await api.update();
+      if (id !== gatherId.current) return;
+      setUpdate(u);
+      setHeard(false);
+      if (!inUpdate.current) pos.current = 0;
+      if (u.items.length > 0)
+        setStats((s) => ({ ...s, catchUpMs: now() - opened }));
+      gathering.current = false;
+      setChecking(false);
+      if (playOnArrival.current) {
+        playOnArrival.current = false;
+        if (phaseRef.current === "idle") {
+          remember();
+          void playUpdate(0);
+        }
+      }
+    } catch (e) {
+      if (id !== gatherId.current) return;
+      playOnArrival.current = false;
+      gathering.current = false;
+      setChecking(false);
+      setError(e instanceof Error ? e.message : "Something went wrong.");
+    }
   };
 
   const playUpdate = async (from: number) => {
@@ -486,6 +537,12 @@ export function MainScreen() {
     remember();
     answer.current = null;
     speaker().stop();
+    if (gathering.current || !updateRef.current || heardRef.current) {
+      // A fresh one is coming, or none is loaded, or the last one is finished.
+      playOnArrival.current = true;
+      if (!gathering.current) void gather();
+      return;
+    }
     void playUpdate(pos.current);
   };
 
@@ -538,19 +595,13 @@ export function MainScreen() {
   };
 
   useEffect(() => {
-    keys.current = { talk, play, stop };
+    keys.current = { talk, play, stop, gather };
   });
 
   // Gather the update on open; drafts kept from last time come back.
   useEffect(() => {
-    const opened = performance.now();
     api.repos().then(setRepos, fail);
-    api.update().then((u) => {
-      setUpdate(u);
-      // Catch up: open to the update gathered; with nothing watched there is nothing to time.
-      const ms = performance.now() - opened;
-      if (u.items.length > 0) setStats((s) => ({ ...s, catchUpMs: ms }));
-    }, fail);
+    void keys.current?.gather(); // catch up: open to the update gathered
     api.pendingRamble().then(
       (r) => r && setRamble(r),
       () => {},
@@ -590,8 +641,14 @@ export function MainScreen() {
       )
         e.preventDefault();
     };
+    let hiddenAt = 0;
     const onHidden = () => {
-      if (document.hidden) releaseMicrophone();
+      if (document.hidden) {
+        hiddenAt = Date.now();
+        releaseMicrophone();
+      } else if (hiddenAt && Date.now() - hiddenAt >= AWAY_MS) {
+        void keys.current?.gather(); // away long enough for the count to be stale
+      }
     };
     window.addEventListener("keydown", onKey);
     window.addEventListener("keyup", onKeyUp);
@@ -615,17 +672,20 @@ export function MainScreen() {
   }, [phase]);
 
   const listening = phase === "listening";
-  const countLine = update
-    ? heard
-      ? "Heard"
-      : update.items.length === 0 && repos?.length === 0
-        ? NO_REPOS
-        : update.countLine
-    : repos?.length === 0
-      ? NO_REPOS
-      : repos
-        ? `Checking ${repos.length} repos…`
-        : "Checking repos…";
+  const countLine =
+    checking && update
+      ? "Checking…"
+      : update
+        ? heard
+          ? "Heard"
+          : update.items.length === 0 && repos?.length === 0
+            ? NO_REPOS
+            : update.countLine
+        : repos?.length === 0
+          ? NO_REPOS
+          : repos
+            ? `Checking ${repos.length} repos…`
+            : "Checking repos…";
   const playingItem =
     update && playing !== null
       ? (update.items.find((i) => i.sentence === update.sentences[playing]) ??
@@ -722,7 +782,10 @@ export function MainScreen() {
         <RepoStrip
           repos={repos}
           onToggle={(action, repo) =>
-            api.setRepo(action, repo.fullName).then(setRepos, fail)
+            api.setRepo(action, repo.fullName).then((next) => {
+              setRepos(next);
+              void gather(); // focus, watch and mute change what the update covers
+            }, fail)
           }
         />
         <StatsLine stats={stats} />
