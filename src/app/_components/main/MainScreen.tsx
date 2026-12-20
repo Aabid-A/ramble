@@ -252,28 +252,28 @@ export function MainScreen() {
     setLabel(next.kind === "ramble-answer" ? WAITING_ANSWER : "Listening");
     setLive(null);
     setPhase("listening");
-    const started = (async () => {
-      // the owner may have installed the model since: a stat on this Mac, a few ms
-      if (liveOffNow.current) await checkLiveText();
-      return startRecording(
-        () => void finishListening(),
-        setCantHear,
-        liveOffNow.current
-          ? undefined // the stage panel already says why: listening works as before
-          : {
-              onWords: (words) => {
-                setLive(words);
-                if (words.words.length > 0) setCantHear(false); // words came, so it hears
-              },
-              onMiss: (error) =>
-                console.warn(
-                  "A live text pass failed; the next one runs",
-                  error,
-                ),
-              onStop: liveTextStopped,
+    // The owner may have installed the model since, so while live text is off each
+    // tap asks again. Recording doesn't wait for the answer: live text joins when it comes.
+    const liveListener = (
+      liveOffNow.current ? checkLiveText() : Promise.resolve()
+    ).then(() =>
+      liveOffNow.current
+        ? undefined // the stage panel already says why: listening works as before
+        : {
+            onWords: (words: LiveWords) => {
+              setLive(words);
+              if (words.words.length > 0) setCantHear(false); // words came, so it hears
             },
-      );
-    })();
+            onMiss: (error: unknown) =>
+              console.warn("A live text pass failed; the next one runs", error),
+            onStop: liveTextStopped,
+          },
+    );
+    const started = startRecording(
+      () => void finishListening(),
+      setCantHear,
+      liveListener,
+    );
     recording.current = started;
     try {
       await started;

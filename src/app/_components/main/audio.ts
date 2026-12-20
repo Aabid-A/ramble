@@ -269,6 +269,9 @@ export function releaseMicrophone(): void {
   void was?.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
 }
 
+/** What the page does with live text: its words, a failed pass, and why it stopped. */
+export type LiveListener = Omit<LiveTextSettings, "pass" | "stopsOn">;
+
 /** The one failed live pass no later pass gets past: the small model is missing or unreadable. */
 const liveModelOff = (error: unknown) =>
   error instanceof ApiError && error.code === "live-off";
@@ -278,12 +281,13 @@ const liveModelOff = (error: unknown) =>
  * whether "Can't hear you yet" should show: true once no voice has come in for 2 s from
  * the start, false as soon as a voice arrives and when listening ends. `live` gets the
  * words heard so far, about once a second, until listening ends; without it no live
- * pass is sent.
+ * pass is sent. It may come later than the tap (Ramble is still asking whether live
+ * text can run): recording starts at once and live text joins when it arrives.
  */
 export async function startRecording(
   onSilence: () => void,
   onHint: (show: boolean) => void,
-  live?: Omit<LiveTextSettings, "pass" | "stopsOn">,
+  live?: LiveListener | PromiseLike<LiveListener | undefined>,
 ): Promise<Recording> {
   const stream = await microphone();
   const recorder = new MediaRecorder(stream);
@@ -292,17 +296,24 @@ export async function startRecording(
     if (e.data.size > 0) chunks.push(e.data);
   };
   recorder.start(CHUNK_MS);
-  // the chunks so far make one playable file: the first holds the header
-  const liveText =
-    live &&
-    startLiveText({
-      ...live,
+  let liveText: { stop: () => void } | undefined;
+  let ended = false;
+  const endLiveText = () => {
+    ended = true;
+    liveText?.stop();
+  };
+  void Promise.resolve(live).then((listener) => {
+    if (!listener || ended) return; // listening ended before the answer came
+    liveText = startLiveText({
+      ...listener,
       stopsOn: liveModelOff,
+      // the chunks so far make one playable file: the first holds the header
       pass: () =>
         chunks.length === 0
           ? Promise.resolve(null)
           : api.live(new Blob(chunks, { type: recorder.mimeType })),
     });
+  });
 
   const context = new AudioContext();
   const analyser = context.createAnalyser();
@@ -336,7 +347,7 @@ export async function startRecording(
   }, 100);
 
   const release = () => {
-    liveText?.stop();
+    endLiveText();
     if (hinting) onHint((hinting = false));
     clearLevelSource(level);
     window.clearInterval(timer);
@@ -346,7 +357,7 @@ export async function startRecording(
   return {
     stop: () =>
       new Promise((resolve) => {
-        liveText?.stop(); // a pass still running can't land over the final transcription
+        endLiveText(); // a pass still running can't land over the final transcription
         sample();
         recorder.onstop = () => {
           release();

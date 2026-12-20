@@ -251,6 +251,58 @@ describe("live text's slow pass", () => {
   });
 });
 
+describe("live text that comes after the tap", () => {
+  /** Counts live passes; each one hears "hi". */
+  function countPasses() {
+    const passes: number[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url === "/api/transcribe?live=1") passes.push(performance.now());
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ text: "hi" }),
+        });
+      }),
+    );
+    return passes;
+  }
+
+  it("records at once, and live text joins when the answer comes", async () => {
+    const passes = countPasses();
+    let answer: (live: { onWords: () => void }) => void = () => {};
+    const live = new Promise<{ onWords: () => void }>((r) => (answer = r));
+    const recording = await startRecording(
+      () => {},
+      () => {},
+      live,
+    );
+    FakeRecorder.last!.ondataavailable!({ data: new Blob(["a"]) });
+    await vi.advanceTimersByTimeAsync(300); // the check is still out
+    expect(passes).toEqual([]);
+    answer({ onWords: () => {} });
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(passes.length).toBeGreaterThan(0);
+    await recording.stop();
+  });
+
+  it("sends no live pass when the answer comes after listening ended", async () => {
+    const passes = countPasses();
+    let answer: (live: { onWords: () => void }) => void = () => {};
+    const live = new Promise<{ onWords: () => void }>((r) => (answer = r));
+    const recording = await startRecording(
+      () => {},
+      () => {},
+      live,
+    );
+    FakeRecorder.last!.ondataavailable!({ data: new Blob(["a"]) });
+    await recording.stop();
+    answer({ onWords: () => {} });
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(passes).toEqual([]);
+  });
+});
+
 describe("which failed live pass stops live text", () => {
   /** Every live pass answers with this status and error code, as the route does. */
   async function failWith(status: number, error: string) {
