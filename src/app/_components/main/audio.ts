@@ -202,12 +202,10 @@ export async function startRecording(
   let lastTick = performance.now();
   const timer = window.setInterval(() => {
     const now = performance.now();
-    const loud = sample() > SILENT_RMS;
-    if (loud) lastSound = now;
+    if (sample() > SILENT_RMS) lastSound = now;
     else if (now - lastSound > SILENCE_GUARD_MS) onSilence();
-    // a voice from the first moment after a dead input has no floor under it yet: the
-    // level learns one at the first pause, but plain loudness already proves the mic works
-    hint = stepHint(hint, loud ? 1 : level(), now - lastTick);
+    // only the adaptive level counts as a voice: a steady fan or one click is not one
+    hint = stepHint(hint, level(), now - lastTick);
     lastTick = now;
     if (showHint(hint) !== hinting) onHint((hinting = !hinting));
   }, 100);

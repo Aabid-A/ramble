@@ -2,8 +2,9 @@
 // twisted ring ("Orbit", design-references/directions/29/a). The ring is a tube of
 // elliptic cross-section, twisted as it goes round; each particle has a home on its
 // surface and is pushed out along the surface normal by the voice, healing back as
-// the voice fades; the whole ring swells and brightens with the voice's loudness. A mouse or pen over the ring stirs the particles near it aside
-// (stir.ts), on top of whatever the voice is doing. Loaded with a dynamic import, so
+// the voice fades; the whole ring swells and brightens with the voice's loudness.
+// A mouse or pen over the ring stirs the particles near it aside (stir.ts), on top
+// of whatever the voice is doing. Loaded with a dynamic import, so
 // the page pays nothing until it starts.
 import { readLevel } from "./level";
 import { atRest, ease, formFor, type Form, type VisualState } from "./forms";
