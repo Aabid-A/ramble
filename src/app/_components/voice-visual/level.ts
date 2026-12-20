@@ -35,7 +35,7 @@ export function rmsOf(samples: Float32Array): number {
 const DEAD_RMS = 1e-4;
 /** How far above the floor a sound must be before it counts at all, in dB. */
 const GATE_DB = 6;
-/** The running peak never sits closer than this to the floor, so a quiet room's hiss
+/** The top of the range never sits closer than this to the floor, so a quiet room's hiss
  *  can't be stretched to the full range. */
 const MIN_SPAN_DB = 22;
 /** The floor drops to a quieter moment almost at once and climbs back slowly, so speech
@@ -61,15 +61,21 @@ export function adaptiveLevel(): Meter {
       if (rms < DEAD_RMS) return 0;
       const now = db(rms);
       if (floor === null) {
+        // The first sound may be noise or a word, so it is only the loudest heard yet.
+        // If it was a word, the floor falls to the room in the next gap and the word
+        // stays the top; a guess above it would hold quiet speech at half for seconds.
         floor = now;
-        peak = now + MIN_SPAN_DB;
+        peak = now;
         return 0;
       }
       if (now < floor)
         floor += (now - floor) * (1 - Math.exp(-dt / FLOOR_FALL_S));
       else floor = Math.min(now, floor + FLOOR_RISE_DB_S * dt);
-      peak = Math.max(now, peak - PEAK_FALL_DB_S * dt, floor + MIN_SPAN_DB);
-      const level = (now - floor - GATE_DB) / (peak - floor - GATE_DB);
+      peak = Math.max(now, peak - PEAK_FALL_DB_S * dt);
+      // the span applies here, not to the stored peak, so a floor still sitting on a
+      // first word can't lift the peak above it
+      const top = Math.max(peak, floor + MIN_SPAN_DB);
+      const level = (now - floor - GATE_DB) / (top - floor - GATE_DB);
       return Math.min(1, Math.max(0, level));
     },
   };

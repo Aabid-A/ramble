@@ -78,6 +78,21 @@ describe("adaptive level", () => {
     const hiss = input(0.002, 0.002, 2).map((x) => meter.next(x, FRAME));
     expect(Math.max(...hiss)).toBeLessThan(0.15);
   });
+
+  it("reaches the top soon when speech is the very first sound it hears", () => {
+    // AirPods after a Bluetooth gap: digital silence, then a word on the first live frame
+    const meter = adaptiveLevel();
+    for (let i = 0; i < 30; i++) meter.next(0, FRAME);
+    const out = input(0.0004, 0.015, 3, 0).map((x) => meter.next(x, FRAME));
+    // every syllable after the first second still reaches the top
+    for (let beat = 1; beat < 3; beat += 0.3) {
+      const syllable = out.slice(
+        Math.round(beat / FRAME),
+        Math.round((beat + 0.18) / FRAME),
+      );
+      expect(Math.max(...syllable)).toBeGreaterThan(0.9);
+    }
+  });
 });
 
 describe("silence hint", () => {
