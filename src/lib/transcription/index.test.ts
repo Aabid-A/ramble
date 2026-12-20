@@ -109,6 +109,18 @@ describe("parseWords", () => {
       { text: "world", startMs: 500, endMs: 900 },
     ]);
   });
+
+  it("skips a segment made only of markers, however many", () => {
+    expect(
+      parseWords({
+        transcription: [
+          { text: " [a] [b]", offsets: { from: 0, to: 300 } },
+          { text: " hi", offsets: { from: 300, to: 600 } },
+          { text: " [_BEG_][BLANK_AUDIO]", offsets: { from: 600, to: 900 } },
+        ],
+      }),
+    ).toEqual([{ text: "hi", startMs: 300, endMs: 600 }]);
+  });
 });
 
 describe("transcriber", () => {
