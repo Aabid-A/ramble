@@ -122,6 +122,8 @@ type Fakes = {
   commandGate?: Promise<void>;
   /** The words each transcription was told to expect, one list per tap. */
   hints?: string[][];
+  /** Drafting failed: any answer but "try again" gets this failure back, as the server does. */
+  failed?: { say: string; ramble: object };
 };
 
 /** The `expect` words a transcription request carries; none when it has no list. */
@@ -229,6 +231,7 @@ async function fake(page: Page, f: Fakes) {
     if (req.headers()["content-type"]?.startsWith("application/json")) {
       const text = field(req, "text");
       f.writes.push({ ramble: text });
+      if (f.failed && text !== "try again") return json(r, f.failed);
       if (text === f.unheard)
         return json(r, { say: `I didn't get that. ${READ_BACK}`, ramble });
       if (text.startsWith("drop "))
@@ -534,24 +537,27 @@ test("after a Redo Ramble didn't get, the next tap still hears the read-back's r
   expect(f.hints).toEqual([[], readBackHints]);
 });
 
-test("after drafting fails, the next tap expects try again", async ({
-  page,
-}) => {
+const DRAFTING_FAILED =
+  "Drafting failed. The model didn't answer. Say 'try again'.";
+
+/**
+ * Rambles with a loud microphone until drafting fails. Every answer but "try
+ * again" gets the failure back, as the server does. Returns the fakes, with
+ * the expected words each transcription carried.
+ */
+async function draftingFails(page: Page, heard: string[]): Promise<Fakes> {
   await loudMic(page);
-  const failed = "Drafting failed. The model didn't answer. Say 'try again'.";
+  const failed = {
+    say: DRAFTING_FAILED,
+    ramble: { ...ramble, drafts: [], phase: "failed", say: DRAFTING_FAILED },
+  };
   const f: Fakes = {
     spoken: [],
     writes: [],
-    heard: ["try again"],
-    rambleStream: [
-      ...stream.slice(0, -1),
-      {
-        type: "say",
-        say: failed,
-        ramble: { ...ramble, drafts: [], phase: "failed", say: failed },
-      },
-    ],
+    heard,
+    rambleStream: [...stream.slice(0, -1), { type: "say", ...failed }],
     hints: [],
+    failed,
   };
   await fake(page, f);
   await page.goto("/");
@@ -561,11 +567,39 @@ test("after drafting fails, the next tap expects try again", async ({
     page.getByRole("button", { name: /Stop and draft/ }),
   ).toBeVisible();
   await page.keyboard.press("Space");
-  await expect(page.getByText(failed)).toBeVisible();
+  await expect(page.getByText(DRAFTING_FAILED)).toBeVisible();
+  return f;
+}
 
+test("after drafting fails, the next tap expects try again", async ({
+  page,
+}) => {
+  const f = await draftingFails(page, ["try again"]);
   await answerByTap(page);
   await expect.poll(() => f.writes).toEqual([{ ramble: "try again" }]);
   expect(f.hints).toEqual([["try", "again"]]);
+});
+
+test("after drafting fails and an answer that isn't try again, the next tap still expects try again", async ({
+  page,
+}) => {
+  const f = await draftingFails(page, ["mumble", "try again"]);
+
+  // "mumble" isn't "try again": the server says the failure again.
+  await answerByTap(page);
+  await expect.poll(() => f.spoken).toContain(DRAFTING_FAILED);
+  await expect(
+    page.getByRole("button", { name: /Start a ramble/ }),
+  ).toBeVisible();
+
+  await answerByTap(page);
+  await expect
+    .poll(() => f.writes)
+    .toEqual([{ ramble: "mumble" }, { ramble: "try again" }]);
+  expect(f.hints).toEqual([
+    ["try", "again"],
+    ["try", "again"],
+  ]);
 });
 
 test("play update, revise, yes: Sent, and the update ends", async ({

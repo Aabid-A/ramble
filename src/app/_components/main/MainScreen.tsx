@@ -599,9 +599,12 @@ export function MainScreen() {
     answer.current = null;
     const result = await api.answerRamble(text);
     setRamble(result.ramble);
-    if (result.say.startsWith(NOT_UNDERSTOOD)) {
+    // Drafting still failed: an answer that wasn't "try again" gets the
+    // failure back as is, and the next tap answers it again.
+    const failed = result.ramble?.phase === "failed";
+    if (failed || result.say.startsWith(NOT_UNDERSTOOD)) {
       // Said once, then idle; the open question stays for the next tap.
-      answer.current = stillOpen(asked);
+      answer.current = failed ? answerTo(result.ramble) : stillOpen(asked);
       return sayThenIdle(result.say);
     }
     if (result.say.trim().endsWith("?")) {
