@@ -233,4 +233,43 @@ describe("live text", () => {
       "curl --create-dirs -L -o ~/.ramble/models/ggml-base.en-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin",
     );
   });
+
+  it("refuses a second live pass while one runs: the page never sends two", async () => {
+    // whisper-cli waits until the test lets it finish; `reached` says it started
+    let reached = () => {};
+    let finish = () => {};
+    const started = () => new Promise<void>((r) => (reached = r));
+    const { transcriber } = await setup(async (file, args) => {
+      if (file !== "whisper-cli") return;
+      const done = new Promise<void>((r) => (finish = r));
+      reached();
+      await done;
+      const base = args[args.indexOf("-of") + 1]!;
+      await writeFile(`${base}.json`, JSON.stringify(whisperJson));
+    });
+    const pass = () =>
+      transcriber.transcribeSoFar(new Uint8Array([1]), vocabulary);
+
+    let atWhisper = started();
+    const first = pass();
+    await atWhisper;
+    await expect(pass()).rejects.toMatchObject({ code: "live-busy" });
+    finish();
+    expect(await first).toBe("Hello, world");
+
+    // once it is done, the next one runs
+    atWhisper = started();
+    const next = pass();
+    await atWhisper;
+    finish();
+    expect(await next).toBe("Hello, world");
+  });
+
+  it("says whether it can run, for the stage panel on open", async () => {
+    const { transcriber } = await setup();
+    expect(await transcriber.liveOff()).toBeNull();
+    const dir = await mkdtemp(join(tmpdir(), "ramble-test-"));
+    const off = createTranscriber({ liveModelPath: join(dir, "absent.bin") });
+    expect(await off.liveOff()).toBe(noLiveModelMessage);
+  });
 });

@@ -2,12 +2,7 @@
 // time, about once a second, stopping for good after a slow or failed pass.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
-  agreedWords,
-  startLiveText,
-  type LiveTextStop,
-  type LiveWords,
-} from "./partial";
+import { startLiveText, type LiveTextStop, type LiveWords } from "./partial";
 
 /** A fake transcriber: each pass takes `took(n)` ms and says `said(n)`, n from 0. */
 function fakeTranscriber(
@@ -140,12 +135,21 @@ describe("startLiveText", () => {
     expect(words.map((w) => w.confirmed)).toEqual([0, 2, 2]);
     handle.stop();
   });
-});
 
-describe("agreedWords", () => {
-  it("counts the leading words two passes share, ignoring case and punctuation", () => {
-    expect(agreedWords(["Hello,", "world"], ["hello", "world."])).toBe(2);
-    expect(agreedWords(["one", "two"], ["one", "too", "two"])).toBe(1);
-    expect(agreedWords([], ["one"])).toBe(0);
+  it("keeps the words up to where the last pass ended confirmed when an early word is reworded", async () => {
+    // two real passes of the small model, a second apart
+    const said = [
+      "The airmass cursor jumps when eye pinch, so it should",
+      "The MS cursor jumps when I pinch, so it should hold still until",
+    ];
+    const t = fakeTranscriber(
+      () => 300,
+      (n) => said[n] ?? null,
+    );
+    const { words, handle } = live(t.pass);
+    await vi.advanceTimersByTimeAsync(2500);
+    // only "hold still until" is new; "MS" and "I" don't dim the words before them
+    expect(words.at(-1)?.confirmed).toBe(10);
+    handle.stop();
   });
 });

@@ -1,6 +1,7 @@
 // One HTTP request, one transcription. POST with the recorded audio as the body
 // transcribes it and keeps it; POST ?retry=<audioId> runs the kept audio again;
-// POST ?live=1 transcribes the audio so far for live text and keeps nothing;
+// POST ?live=1 transcribes the audio so far for live text and keeps nothing, and
+// GET ?live=1 says whether live text can run;
 // DELETE ?id=<audioId> drops it once the ramble is filed or dropped.
 
 import {
@@ -22,6 +23,10 @@ export async function handleTranscribe(
       if (!id) return failure(400, "unknown-audio", "Send ?id=<audio id>.");
       await transcriber.discard(id);
       return new Response(null, { status: 204 });
+    }
+
+    if (request.method === "GET") {
+      return json({ off: await transcriber.liveOff() });
     }
 
     const vocabulary = await readVocabulary();
@@ -63,7 +68,9 @@ export async function handleTranscribe(
             ? 404
             : error.code === "no-live-model"
               ? 503
-              : 500;
+              : error.code === "live-busy"
+                ? 429
+                : 500;
       return Response.json(
         { error: error.code, message: error.message, audioId: error.audioId },
         { status, headers: { "Cache-Control": "no-store" } },

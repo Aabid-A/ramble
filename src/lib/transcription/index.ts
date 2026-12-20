@@ -22,7 +22,8 @@ export type TranscriptionErrorCode =
   | "unknown-audio"
   | "convert-failed"
   | "whisper-failed"
-  | "no-live-model";
+  | "no-live-model"
+  | "live-busy";
 
 export const notInstalledMessage =
   "whisper.cpp isn't installed. Run `brew install whisper.cpp`, then reload. Your audio is kept.";
@@ -30,7 +31,7 @@ export const notInstalledMessage =
 export const missingModelMessage =
   "The speech model isn't installed: ~/.ramble/models/ggml-large-v3-turbo-q5_0.bin is missing. Run `mkdir -p ~/.ramble/models && curl -L -o ~/.ramble/models/ggml-large-v3-turbo-q5_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin`, then reload. Your audio is kept.";
 
-export const liveModelFileName = "ggml-base.en-q5_1.bin";
+const liveModelFileName = "ggml-base.en-q5_1.bin";
 
 export const noLiveModelMessage = `Live text is off: ~/.ramble/models/${liveModelFileName} is missing. To turn it on, run \`curl --create-dirs -L -o ~/.ramble/models/${liveModelFileName} https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${liveModelFileName}\`.`;
 
@@ -205,6 +206,8 @@ export type Transcriber = {
     vocabulary: VocabularyWords,
     expected?: readonly string[],
   ): Promise<string>;
+  /** Why live text is off, with the command that turns it on; null when it can run. */
+  liveOff(): Promise<string | null>;
 };
 
 const audioIdPattern =
@@ -219,6 +222,8 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
     settings.liveModelPath ?? join(models, liveModelFileName);
 
   const pathOf = (id: string) => join(audioDir, id);
+  /** One live pass at a time: the page never sends two, so a second is refused. */
+  let livePass = false;
 
   async function keptPath(id: string): Promise<string> {
     if (!audioIdPattern.test(id)) {
@@ -301,6 +306,15 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
     }
   }
 
+  async function liveOff(): Promise<string | null> {
+    try {
+      await stat(liveModelPath);
+      return null;
+    } catch {
+      return noLiveModelMessage;
+    }
+  }
+
   /** A folder for one run's files, removed after `job` finishes. */
   async function inWorkFolder<T>(job: (work: string) => Promise<T>) {
     const work = await mkdtemp(join(tmpdir(), "ramble-whisper-"));
@@ -342,21 +356,28 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
       await rm(pathOf(audioId), { force: true });
     },
     async transcribeSoFar(audio, vocabulary, expected = []) {
-      try {
-        await stat(liveModelPath);
-      } catch (cause) {
-        throw new TranscriptionError("no-live-model", noLiveModelMessage, {
-          cause,
-        });
+      const off = await liveOff();
+      if (off !== null) throw new TranscriptionError("no-live-model", off);
+      if (livePass) {
+        throw new TranscriptionError(
+          "live-busy",
+          "A live text pass is already running.",
+        );
       }
       if (audio.byteLength === 0) return "";
-      const prompt = buildPrompt(vocabulary, expected);
-      return inWorkFolder(async (work) => {
-        const input = join(work, "so-far");
-        await writeFile(input, audio);
-        return textOf(await wordsOf(input, work, liveModelPath, prompt));
-      });
+      livePass = true;
+      try {
+        const prompt = buildPrompt(vocabulary, expected);
+        return await inWorkFolder(async (work) => {
+          const input = join(work, "so-far");
+          await writeFile(input, audio);
+          return textOf(await wordsOf(input, work, liveModelPath, prompt));
+        });
+      } finally {
+        livePass = false;
+      }
     },
+    liveOff,
   };
 }
 

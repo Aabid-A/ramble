@@ -677,6 +677,8 @@ export function MainScreen() {
       (r) => r && setRamble(r),
       () => {},
     );
+    // the stage panel names the command before the first tap, too
+    api.liveOff().then(setLiveOff, () => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
   }, []);
 
@@ -816,9 +818,7 @@ export function MainScreen() {
                 </span>
               )}
             </p>
-            {live && (listening || phase === "working") && (
-              <LiveText words={live} />
-            )}
+            {(listening || phase === "working") && <LiveText words={live} />}
             {error && (
               <p className="ms-error" role="alert">
                 {error}

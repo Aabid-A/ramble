@@ -1,9 +1,6 @@
 // Ramble's voice out (one sentence at a time from /api/speech) and the owner's
 // voice in (tap to start, tap to stop, with a guard for a forgotten tap).
-import {
-  startLiveText,
-  type LiveTextSettings,
-} from "@/lib/transcription/partial";
+import { startLiveText } from "@/lib/transcription/partial";
 
 import {
   analyserLevel,
@@ -148,9 +145,6 @@ const BARELY_RMS = 0.003;
 /** The recorder hands over audio this often, so a live text pass sends what was just said. */
 const CHUNK_MS = 250;
 
-/** What live text reports while a recording runs. */
-export type LiveTextListener = Pick<LiveTextSettings, "onWords" | "onStop">;
-
 // The microphone stream stays open between taps, so the first word after a tap
 // isn't lost to the microphone waking up. It is let go by releaseMicrophone().
 let open: Promise<MediaStream> | null = null;
@@ -281,7 +275,7 @@ export function releaseMicrophone(): void {
 export async function startRecording(
   onSilence: () => void,
   onHint: (show: boolean) => void,
-  live?: LiveTextListener,
+  live?: Omit<Parameters<typeof startLiveText>[0], "pass">,
 ): Promise<Recording> {
   const stream = await microphone();
   const recorder = new MediaRecorder(stream);

@@ -16,6 +16,12 @@ _Avoid_: recording, voice note, memo, dictation
 The text made from the audio of a ramble or of a spoken answer to an update.
 _Avoid_: transcript, speech-to-text, STT
 
+**Live text**:
+The words of a ramble or answer shown under the voice visual while the owner is
+still speaking, made about once a second from the audio so far by a small, fast
+model. Only the transcription made when listening stops is used.
+_Avoid_: captions, partial transcript, interim results
+
 **Segment**:
 A piece of one ramble about one thing, split off at a sentence break or where a
 different repo is named. Each segment is matched to a repo and becomes part of

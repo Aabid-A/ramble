@@ -71,6 +71,7 @@ function setup(drafts: Draft[], failRepo?: string) {
       transcribeSoFar: async () => {
         throw new Error("unused");
       },
+      liveOff: async () => null,
     },
     drafter,
     store,

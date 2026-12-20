@@ -197,6 +197,8 @@ async function fake(page: Page, f: Fakes) {
   await page.route("**/api/transcribe**", (r) => {
     if (r.request().method() === "DELETE") return r.fulfill({ status: 204 });
     if (new URL(r.request().url()).searchParams.get("live") === "1") {
+      if (r.request().method() === "GET")
+        return json(r, { off: f.live === "missing" ? LIVE_OFF : null });
       const n = (f.livePasses = (f.livePasses ?? 0) + 1);
       if (f.live === "missing")
         return json(r, { error: "no-live-model", message: LIVE_OFF }, 503);
@@ -528,7 +530,10 @@ test("live text: words show while rambling, the newest dimmer", async ({
 }, testInfo) => {
   const { page, browser } = await loudMicPage(playwright, baseURL, testInfo);
   try {
-    const f = await rambleFakes(page, ["smooth the", "smooth the cursor and"]);
+    // the second pass runs to several lines
+    const newest =
+      "cursor and slow the sweep down at night so it doesn't wake me up, and keep the pointer still while I pinch, then let it move again once my fingers let go of it";
+    const f = await rambleFakes(page, ["smooth the", `smooth the ${newest}`]);
     const origins = new Set<string>();
     page.on("request", (req) => void origins.add(new URL(req.url()).origin));
     await page.goto("/");
@@ -536,15 +541,17 @@ test("live text: words show while rambling, the newest dimmer", async ({
 
     await page.keyboard.press("Space");
     await expect(page.getByText("smooth the", { exact: true })).toBeVisible();
+    const stop = page.getByRole("button", { name: /Stop and draft/ });
+    const before = await stop.boundingBox();
     await expect(page.getByText("smooth the cursor and")).toBeVisible();
+    // the live text holds its lines from the first tap: the controls don't move
+    expect(await stop.boundingBox()).toEqual(before);
     // the second pass heard "smooth the" again, so only the words after it are dimmer
     const color = (text: string) =>
       page
         .getByText(text, { exact: true })
         .evaluate((el) => getComputedStyle(el).color);
-    expect(await color("cursor and")).not.toBe(
-      await color("smooth the cursor and"),
-    );
+    expect(await color(newest)).not.toBe(await color(`smooth the ${newest}`));
     await page.screenshot({ path: ".artifacts/e2e/live-text.png" });
 
     await page.keyboard.press("Space");
@@ -612,6 +619,14 @@ test("live text model missing: listening works, the stage panel names the comman
     const f = await rambleFakes(page, "missing");
     await page.goto("/");
     await expect(page.getByText(T0)).toBeVisible();
+    // named on open, before the first tap
+    await page.getByRole("button", { name: /Stages/ }).click();
+    const off = page.getByText(/^Live text is off/);
+    await expect(off).toHaveText(LIVE_OFF.replace(/`/g, ""));
+    await page.screenshot({
+      path: ".artifacts/e2e/live-text-off.png",
+      fullPage: true,
+    });
 
     await page.keyboard.press("Space");
     await expect.poll(() => f.livePasses).toBe(1);
@@ -621,14 +636,7 @@ test("live text model missing: listening works, the stage panel names the comman
     ).toBeVisible();
 
     expect(f.livePasses).toBe(1); // a failed pass isn't tried again
-    await page.getByRole("button", { name: /Stages/ }).click();
-    await expect(page.getByText(/^Live text is off/)).toHaveText(
-      LIVE_OFF.replace(/`/g, ""),
-    );
-    await page.screenshot({
-      path: ".artifacts/e2e/live-text-off.png",
-      fullPage: true,
-    });
+    await expect(off).toHaveText(LIVE_OFF.replace(/`/g, ""));
   } finally {
     await browser.close();
   }

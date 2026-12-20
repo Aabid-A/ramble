@@ -171,6 +171,11 @@ export const api = {
       )
     ).text,
 
+  /** Why live text is off, with the command that turns it on; null when it can run. */
+  liveOff: async () =>
+    (await json<{ off: string | null }>(await fetch("/api/transcribe?live=1")))
+      .off,
+
   discardAudio: async (id: string) => {
     await fetch(`/api/transcribe?id=${encodeURIComponent(id)}`, {
       method: "DELETE",

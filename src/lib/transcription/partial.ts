@@ -3,56 +3,61 @@
 // Pure scheduling, no I/O: the browser passes in how one pass is run. Only the
 // transcription made when listening stops is used for drafting and commands.
 
-/** The words heard so far; the first `confirmed` of them were also in the pass before. */
+/** The words heard so far; the first `confirmed` of them the pass before heard too. */
 export type LiveWords = { words: string[]; confirmed: number };
 
 /** Why live text stopped before listening did. */
 export type LiveTextStop =
   { reason: "slow"; ms: number } | { reason: "failed"; error: unknown };
 
-export type LiveTextSettings = {
+type LiveTextSettings = {
   /** Transcribes the audio so far. Null when there is no audio to send yet. */
   pass: () => Promise<string | null>;
   onWords: (words: LiveWords) => void;
-  /** Called once if live text stops for the rest of this recording. */
+  /** Called once if live text stops before listening does. */
   onStop?: (why: LiveTextStop) => void;
-  /** Time from one pass starting to the next. */
-  everyMs?: number;
-  /** A pass slower than this stops live text for the rest of the recording. */
-  slowMs?: number;
 };
 
-export const LIVE_EVERY_MS = 1000;
-export const LIVE_SLOW_MS = 1500;
+/** Time from one pass starting to the next. */
+const EVERY_MS = 1000;
+/** A pass slower than this stops live text until listening starts again. */
+const SLOW_MS = 1500;
 
 const bare = (word: string) =>
   word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
-/** How many leading words two passes agree on, ignoring case and punctuation. */
-export function agreedWords(
-  before: readonly string[],
-  after: readonly string[],
-): number {
-  let n = 0;
+/**
+ * How many of `after`'s words the pass before heard too. The small model often
+ * rewords an early word between passes ("airmass", then "airmask"), so the words
+ * up to where the last pass ended count as heard twice, found by its last word
+ * near the same place. Without that anchor, only the leading words both share.
+ */
+function heardTwice(before: readonly string[], after: readonly string[]) {
+  let shared = 0;
   while (
-    n < before.length &&
-    n < after.length &&
-    bare(before[n]!) === bare(after[n]!)
+    shared < before.length &&
+    shared < after.length &&
+    bare(before[shared]!) === bare(after[shared]!)
   )
-    n++;
-  return n;
+    shared++;
+  const last = before.length > 0 ? bare(before[before.length - 1]!) : "";
+  if (last === "") return shared;
+  // within 2 words either side of where the last pass ended
+  const from = Math.min(after.length, before.length + 2) - 1;
+  for (let i = from; i >= Math.max(shared, before.length - 3); i--) {
+    if (bare(after[i]!) === last) return i + 1;
+  }
+  return shared;
 }
 
 /**
- * Runs passes one at a time: the next starts `everyMs` after the last one started,
+ * Runs passes one at a time: the next starts a second after the last one started,
  * or at once if that one ran longer, so two never overlap. `stop()` drops a pass
  * still running, so its words can't land over the final transcription.
  */
 export function startLiveText(settings: LiveTextSettings): {
   stop: () => void;
 } {
-  const everyMs = settings.everyMs ?? LIVE_EVERY_MS;
-  const slowMs = settings.slowMs ?? LIVE_SLOW_MS;
   let stopped = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let previous: string[] = [];
@@ -75,15 +80,15 @@ export function startLiveText(settings: LiveTextSettings): {
     const ms = performance.now() - started;
     if (text !== null) {
       const words = text.split(/\s+/).filter(Boolean);
-      settings.onWords({ words, confirmed: agreedWords(previous, words) });
+      settings.onWords({ words, confirmed: heardTwice(previous, words) });
       previous = words;
     }
-    if (ms > slowMs) return stopFor({ reason: "slow", ms });
-    if (ms >= everyMs) void run();
-    else timer = setTimeout(() => void run(), everyMs - ms);
+    if (ms > SLOW_MS) return stopFor({ reason: "slow", ms });
+    if (ms >= EVERY_MS) void run();
+    else timer = setTimeout(() => void run(), EVERY_MS - ms);
   };
 
-  timer = setTimeout(() => void run(), everyMs);
+  timer = setTimeout(() => void run(), EVERY_MS);
   return {
     stop: () => {
       stopped = true;

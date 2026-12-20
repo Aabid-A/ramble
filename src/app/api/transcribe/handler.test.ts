@@ -20,6 +20,7 @@ const ok: Transcriber = {
   retry: async () => result,
   discard: async () => undefined,
   transcribeSoFar: async () => "hi so far",
+  liveOff: async () => null,
 };
 const read = async () => vocabulary;
 
@@ -100,5 +101,18 @@ describe("handleTranscribe", () => {
       error: "no-live-model",
       message: noLiveModelMessage,
     });
+  });
+
+  it("answers GET ?live=1 with whether live text is off", async () => {
+    const off: Transcriber = {
+      ...ok,
+      liveOff: async () => noLiveModelMessage,
+    };
+    const response = await handleTranscribe(
+      new Request("http://x/api/transcribe?live=1"),
+      off,
+      read,
+    );
+    expect(await response.json()).toEqual({ off: noLiveModelMessage });
   });
 });
