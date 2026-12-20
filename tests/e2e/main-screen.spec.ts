@@ -1,9 +1,13 @@
 // The main screen end to end: the real page and its audio in Chromium, a fake
 // microphone, and the routes faked where they would call gh, whisper, `say` and
 // the model. Each test records what Ramble spoke and what it asked GitHub to do.
+import { writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { expect, test, type Page, type Route } from "@playwright/test";
 
-import { wav } from "./wav";
+import { tone, wav } from "./wav";
 
 const T0 = "Since 07:40 yesterday: 1 need you, 0 in flight, 0 done.";
 const ITEM = "1. radar: PR 14, 'Sweep', is waiting for your review.";
@@ -617,9 +621,9 @@ const arrival = (page: Page, selector: string) =>
         travels: el
           .getAnimations()
           .some((a) =>
-            (a.effect as KeyframeEffect)
-              .getKeyframes()
-              .some((k) => k.translate || k.transform),
+            a.effect instanceof KeyframeEffect
+              ? a.effect.getKeyframes().some((k) => k.translate || k.transform)
+              : false,
           ),
       };
     });
@@ -772,4 +776,80 @@ test("Pause motion: new content arrives at once and the drift stops", async ({
     "animation-play-state",
     "paused",
   );
+});
+
+// Chromium's default fake microphone can be too quiet to pass the "barely heard"
+// check, so this test launches its own browser with a loud tone as the microphone.
+test("Redo from the keyboard: the redone card arrives and focus comes back to its Redo", async ({
+  playwright,
+  baseURL,
+}) => {
+  const mic = join(tmpdir(), "ramble-e2e-tone.wav");
+  writeFileSync(mic, tone());
+  const browser = await playwright.chromium.launch({
+    args: [
+      "--use-fake-ui-for-media-stream",
+      "--use-fake-device-for-media-stream",
+      `--use-file-for-fake-audio-capture=${mic}`,
+      "--autoplay-policy=no-user-gesture-required",
+    ],
+  });
+  try {
+    const context = await browser.newContext({
+      baseURL,
+      permissions: ["microphone"],
+    });
+    const page = await context.newPage();
+    const f: Fakes = {
+      spoken: [],
+      writes: [],
+      heard: ["make it shorter"],
+      rambleStream: [],
+    };
+    await fake(page, f);
+    const redone = {
+      ...ramble,
+      drafts: [draft("me/airmouse", "Smooth the cursor"), ramble.drafts[1]],
+    };
+    await page.route("**/api/rambles", (r) => {
+      if (r.request().method() === "GET")
+        return r.fulfill({ json: { ramble } });
+      f.writes.push({
+        ramble: (r.request().postDataJSON() as { text: string }).text,
+      });
+      return r.fulfill({ json: { say: READ_BACK, ramble: redone } });
+    });
+    await page.goto("/");
+    await expect(
+      page.getByRole("heading", { name: "Ready to file" }),
+    ).toBeVisible();
+    const kept = page.locator(".ms-draft").nth(1);
+    await kept.evaluate((el) => el.setAttribute("data-kept", ""));
+
+    await page.getByRole("button", { name: "Redo draft 1" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByRole("button", { name: /Stop listening/ }),
+    ).toBeVisible();
+    await page.waitForTimeout(1000); // let the microphone hear the tone
+    await page.keyboard.press("Space"); // done talking
+
+    await expect(
+      page.getByText("Smooth the cursor", { exact: true }),
+    ).toBeVisible();
+    expect(f.writes).toContainEqual({ ramble: "redo 1: make it shorter" });
+    // the other card was kept, not mounted again
+    await expect(page.locator(".ms-draft").nth(1)).toHaveAttribute(
+      "data-kept",
+      "",
+    );
+    // Ramble reads the drafts back and waits; once the owner stops, focus
+    // comes back to Redo draft 1, on the new card.
+    await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("button", { name: "Redo draft 1" }),
+    ).toBeFocused();
+  } finally {
+    await browser.close();
+  }
 });

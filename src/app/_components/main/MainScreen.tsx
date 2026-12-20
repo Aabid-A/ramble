@@ -80,6 +80,17 @@ const NEXT_LABEL: Record<string, string> = {
   "issue-matching": "Drafting",
 };
 
+/**
+ * The control that took a gone one's place: a redone draft's card is new, but
+ * its "Redo draft 1" button is the same control to the owner.
+ */
+function sameControl(gone: HTMLElement): HTMLElement | null {
+  const label = gone.getAttribute("aria-label");
+  return label
+    ? document.querySelector<HTMLElement>(`[aria-label="${CSS.escape(label)}"]`)
+    : null;
+}
+
 export function MainScreen() {
   const [phase, setPhaseState] = useState<Phase>("idle");
   const [label, setLabel] = useState("");
@@ -679,7 +690,10 @@ export function MainScreen() {
     if (active && active !== document.body) return;
     const back = returnFocus.current;
     if (!back) return; // nothing to return to before the first exchange
-    (back.isConnected ? back : startButton.current)?.focus();
+    (back.isConnected
+      ? back
+      : (sameControl(back) ?? startButton.current)
+    )?.focus();
   }, [phase]);
 
   const listening = phase === "listening";
