@@ -29,6 +29,7 @@ import {
   UpdateList,
   type Stats,
 } from "./parts";
+import { PANEL_KEY } from "../stage-panel/panel-state";
 import { StagePanel } from "../stage-panel/StagePanel";
 import {
   emptyStages,
@@ -83,7 +84,13 @@ export function MainScreen() {
   const [ramble, setRambleState] = useState<Ramble | null>(null);
   const [stages, setStages] = useState<StagesState>(emptyStages);
   const hologram = useHologram();
-  const [panelOpen, setPanelOpen] = useState(false);
+  const [panelOpen, setPanelState] = useState(false);
+  const setPanelOpen = (next: boolean | ((open: boolean) => boolean)) =>
+    setPanelState((open) => {
+      const value = typeof next === "function" ? next(open) : next;
+      sessionStorage.setItem(PANEL_KEY, value ? "open" : "closed");
+      return value;
+    });
   const [stats, setStats] = useState<Stats>({
     catchUpMs: null,
     toDraftsMs: null,
@@ -525,6 +532,14 @@ export function MainScreen() {
       () => {},
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
+  }, []);
+
+  // back from How it works: the panel is as it was left
+  useEffect(() => {
+    // sessionStorage exists only in the browser, so this cannot be the initial state
+    // (the server render would not match it)
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (sessionStorage.getItem(PANEL_KEY) === "open") setPanelState(true);
   }, []);
 
   useEffect(() => {

@@ -3,8 +3,10 @@
 // count and time. Under reduced motion it is the only place the stages show, so it
 // says everything the hologram does. A word in the transcription can be edited:
 // the correction is saved and the stages run again from cleaning.
+import Link from "next/link";
 import { useState } from "react";
 
+import { PANEL_KEY } from "./panel-state";
 import { STAGES, type StagesState } from "./stages";
 import "./stage-panel.css";
 
@@ -132,6 +134,17 @@ export function StagePanel({
                           : "—"}
                       </span>
                     </h3>
+                    {view && (
+                      <Link
+                        className="label sp-learn"
+                        href={`/how-it-works/${name.replace(" ", "-")}`}
+                        onClick={() =>
+                          sessionStorage.setItem(PANEL_KEY, "open")
+                        }
+                      >
+                        How it works
+                      </Link>
+                    )}
                     {view && (
                       <dl className="sp-io">
                         <dt className="label">In</dt>
