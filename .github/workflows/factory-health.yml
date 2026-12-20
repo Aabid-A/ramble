@@ -47,12 +47,13 @@ jobs:
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
-      # npm ci first so npx uses the locked Playwright version
+      # npm ci first so npx uses the locked Playwright version. Scripts are off
+      # and the runner files are unset: the next step holds GH_TOKEN.
       - name: Install Playwright browser
         if: hashFiles('package-lock.json') != ''
         run: |
-          npm ci --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          npm ci --no-audit --no-fund --ignore-scripts
+          env -u GITHUB_ENV -u GITHUB_PATH -u GITHUB_OUTPUT -u GITHUB_STATE npx playwright install --with-deps chromium
       - name: Check the default branch and investigate failures
         env:
           GH_TOKEN: ${{ github.token }}
