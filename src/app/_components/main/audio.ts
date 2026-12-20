@@ -199,7 +199,10 @@ export function watchMicrophone(
 async function openMicrophone(): Promise<MediaStream> {
   const devices = navigator.mediaDevices;
   const saved = await api.micChoice().catch((e: unknown) => {
-    console.warn("Ramble couldn't read the saved microphone; using automatic", e);
+    console.warn(
+      "Ramble couldn't read the saved microphone; using automatic",
+      e,
+    );
     return null;
   });
   const inputsOf = async (): Promise<Input[]> =>

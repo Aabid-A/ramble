@@ -329,10 +329,7 @@ export function MainScreen() {
       if (text === null) return;
       if (p.kind === "update") return await onUpdateCommand(text);
       if (p.kind === "reply") return await onReplyAnswer(text, p);
-      return await onRambleAnswer(
-        p.prefix ? `${p.prefix} ${text}` : text,
-        p,
-      );
+      return await onRambleAnswer(p.prefix ? `${p.prefix} ${text}` : text, p);
     } catch (e) {
       fail(e);
     }

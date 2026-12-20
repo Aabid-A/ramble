@@ -1,12 +1,7 @@
 import { NUMBER_HOMOPHONES, NUMBER_WORDS } from "@/lib/spoken-numbers";
 
 import { resolveRepo } from "./repo-names";
-import type {
-  Command,
-  ParseContext,
-  ParseResult,
-  Target,
-} from "./types";
+import type { Command, ParseContext, ParseResult, Target } from "./types";
 import { ANSWER_VERBS, BARE } from "./words";
 
 export const DIDNT_GET_THAT = "I didn't get that. Say next, repeat, or reply.";
