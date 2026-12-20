@@ -58,7 +58,8 @@ export function mountScene(
     schedule();
   }
   function resize() {
-    if (!scene || !canvas) return;
+    // not laid out (display: none on the way): its size would read as "auto"
+    if (!scene || !canvas || !canvas.getClientRects().length) return;
     const dpr = Math.min(devicePixelRatio, maxDpr);
     // the visual is sized by the screen, so its box is rarely whole pixels: read the used
     // size (a press's scale doesn't change it), and round the buffer down so it never

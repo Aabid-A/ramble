@@ -488,7 +488,11 @@
     grid-template-columns: auto 1fr;
     align-content: stretch;
   }
-  /* the rail runs the full height; a sheet of drafts or the update goes under the visual */
+  /* the rail runs the full height; a sheet of drafts or the update goes under the visual.
+     The visual's row takes the free height; the sheet's row is empty without a sheet. */
+  .ms-body {
+    grid-template-rows: 1fr auto;
+  }
   .ms-rail {
     grid-row: 1 / span 2;
   }
@@ -524,6 +528,9 @@
 @media (min-width: 1280px) {
   .ms-body:has(.ms-panel) {
     grid-template-columns: auto 1fr minmax(0, 440px); /* ui-lint-ignore: the side panel's width, narrower than Orbit's 520px so the visual stays the largest element */
+  }
+  .ms-body {
+    grid-template-rows: none;
   }
   .ms-rail {
     grid-row: auto;
