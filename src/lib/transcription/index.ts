@@ -25,15 +25,22 @@ export type TranscriptionErrorCode =
   | "no-live-model"
   | "live-busy";
 
-export const notInstalledMessage =
-  "whisper.cpp isn't installed. Run `brew install whisper.cpp`, then reload. Your audio is kept.";
+const whisperMissing =
+  "whisper.cpp isn't installed. Run `brew install whisper.cpp`, then reload.";
+export const notInstalledMessage = `${whisperMissing} Your audio is kept.`;
 
 export const missingModelMessage =
   "The speech model isn't installed: ~/.ramble/models/ggml-large-v3-turbo-q5_0.bin is missing. Run `mkdir -p ~/.ramble/models && curl -L -o ~/.ramble/models/ggml-large-v3-turbo-q5_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin`, then reload. Your audio is kept.";
 
 const liveModelFileName = "ggml-base.en-q5_1.bin";
 
-export const noLiveModelMessage = `Live text is off: ~/.ramble/models/${liveModelFileName} is missing. To turn it on, run: \`curl --create-dirs -L -o ~/.ramble/models/${liveModelFileName} https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${liveModelFileName}\``;
+/** Why live text is off; `command` turns it on, when one can. */
+export type LiveOff = { message: string; command: string | null };
+
+export const noLiveModel: LiveOff = {
+  message: `Live text is off: ~/.ramble/models/${liveModelFileName} is missing. To turn it on, run:`,
+  command: `curl --create-dirs -L -o ~/.ramble/models/${liveModelFileName} https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${liveModelFileName}`,
+};
 
 export class TranscriptionError extends Error {
   readonly code: TranscriptionErrorCode;
@@ -204,10 +211,9 @@ export type Transcriber = {
   transcribeSoFar(
     audio: Uint8Array,
     vocabulary: VocabularyWords,
-    expected?: readonly string[],
   ): Promise<string>;
-  /** Why live text is off, with the command that turns it on; null when it can run. */
-  liveOff(): Promise<string | null>;
+  /** Why live text is off; null when it can run. */
+  liveOff(): Promise<LiveOff | null>;
 };
 
 const audioIdPattern =
@@ -243,75 +249,94 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
     return pathOf(id);
   }
 
-  /** Converts `input` and runs whisper-cli with `model`; its files go in `work`. */
+  /**
+   * Converts `input` and runs whisper-cli on it; its files go in `work`. `id` is the
+   * kept audio of a final pass; a live pass keeps nothing, so its messages say so.
+   */
   async function wordsOf(
     input: string,
     work: string,
-    model: string,
+    pass: { live: true } | { live: false; id: string },
     prompt: string,
-    id?: string,
   ): Promise<Word[]> {
+    const id = pass.live ? undefined : pass.id;
+    /** What to say about the audio after a failure: only a final pass keeps it. */
+    const kept = (next: string) => (id === undefined ? "" : ` ${next}`);
+    const fail = (
+      code: TranscriptionErrorCode,
+      message: string,
+      cause: unknown,
+    ) => new TranscriptionError(code, message, { cause, audioId: id });
+
     const wav = join(work, "audio.wav");
     try {
       await run("ffmpeg", ffmpegArgs(input, wav));
     } catch (cause) {
-      if (isMissing(cause)) {
-        throw new TranscriptionError(
-          "convert-failed",
-          "ffmpeg isn't installed. Run `brew install ffmpeg`, then reload. Your audio is kept.",
-          { cause, audioId: id },
-        );
-      }
-      throw new TranscriptionError(
-        "convert-failed",
-        "ffmpeg could not read the recording. Your audio is kept; try again.",
-        { cause, audioId: id },
-      );
+      throw isMissing(cause)
+        ? fail(
+            "convert-failed",
+            `ffmpeg isn't installed. Run \`brew install ffmpeg\`, then reload.${kept("Your audio is kept.")}`,
+            cause,
+          )
+        : fail(
+            "convert-failed",
+            `ffmpeg could not read the recording.${kept("Your audio is kept; try again.")}`,
+            cause,
+          );
     }
 
+    const model = pass.live ? liveModelPath : modelPath;
     try {
       await stat(model);
     } catch (cause) {
-      throw new TranscriptionError("not-installed", missingModelMessage, {
-        cause,
-        audioId: id,
-      });
+      if (!pass.live) throw fail("not-installed", missingModelMessage, cause);
+      const off = await liveOff();
+      throw fail("no-live-model", (off ?? noLiveModel).message, cause);
     }
 
     const base = join(work, "out");
     try {
       await run("whisper-cli", whisperArgs(model, wav, base, prompt));
     } catch (cause) {
-      if (isMissing(cause)) {
-        throw new TranscriptionError("not-installed", notInstalledMessage, {
-          cause,
-          audioId: id,
-        });
-      }
-      throw new TranscriptionError(
-        "whisper-failed",
-        "whisper.cpp could not finish. Your audio is kept; try again.",
-        { cause, audioId: id },
-      );
+      throw isMissing(cause)
+        ? fail(
+            "not-installed",
+            `${whisperMissing}${kept("Your audio is kept.")}`,
+            cause,
+          )
+        : fail(
+            "whisper-failed",
+            `whisper.cpp could not finish.${kept("Your audio is kept; try again.")}`,
+            cause,
+          );
     }
 
     try {
       return parseWords(JSON.parse(await readFile(`${base}.json`, "utf8")));
     } catch (cause) {
-      throw new TranscriptionError(
+      throw fail(
         "whisper-failed",
-        "whisper.cpp gave no readable result. Your audio is kept; try again.",
-        { cause, audioId: id },
+        `whisper.cpp gave no readable result.${kept("Your audio is kept; try again.")}`,
+        cause,
       );
     }
   }
 
-  async function liveOff(): Promise<string | null> {
+  /** Off when the small model is missing, or can't be read for another reason. */
+  async function liveOff(): Promise<LiveOff | null> {
     try {
       await stat(liveModelPath);
       return null;
-    } catch {
-      return noLiveModelMessage;
+    } catch (error) {
+      if (isMissing(error)) return noLiveModel;
+      const code =
+        error instanceof Error && "code" in error
+          ? String(error.code)
+          : "unknown";
+      return {
+        message: `Live text is off: Ramble can't read ~/.ramble/models/${liveModelFileName} (${code}).`,
+        command: null,
+      };
     }
   }
 
@@ -332,7 +357,7 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
   ): Promise<Transcription> {
     const prompt = buildPrompt(vocabulary, expected);
     const words = await inWorkFolder((work) =>
-      wordsOf(pathOf(id), work, modelPath, prompt, id),
+      wordsOf(pathOf(id), work, { live: false, id }, prompt),
     );
     return { audioId: id, text: textOf(words), words };
   }
@@ -355,9 +380,10 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
       if (!audioIdPattern.test(audioId)) return;
       await rm(pathOf(audioId), { force: true });
     },
-    async transcribeSoFar(audio, vocabulary, expected = []) {
+    async transcribeSoFar(audio, vocabulary) {
       const off = await liveOff();
-      if (off !== null) throw new TranscriptionError("no-live-model", off);
+      if (off !== null)
+        throw new TranscriptionError("no-live-model", off.message);
       if (livePass) {
         throw new TranscriptionError(
           "live-busy",
@@ -367,11 +393,11 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
       if (audio.byteLength === 0) return "";
       livePass = true;
       try {
-        const prompt = buildPrompt(vocabulary, expected);
+        const prompt = buildPrompt(vocabulary);
         return await inWorkFolder(async (work) => {
           const input = join(work, "so-far");
           await writeFile(input, audio);
-          return liveTextOf(await wordsOf(input, work, liveModelPath, prompt));
+          return liveTextOf(await wordsOf(input, work, { live: true }, prompt));
         });
       } finally {
         livePass = false;

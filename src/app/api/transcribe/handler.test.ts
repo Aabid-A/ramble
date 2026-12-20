@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   TranscriptionError,
-  noLiveModelMessage,
+  noLiveModel,
   type Transcriber,
   type VocabularyWords,
 } from "@/lib/transcription";
@@ -85,7 +85,7 @@ describe("handleTranscribe", () => {
     const missing: Transcriber = {
       ...ok,
       transcribeSoFar: async () => {
-        throw new TranscriptionError("no-live-model", noLiveModelMessage);
+        throw new TranscriptionError("no-live-model", noLiveModel.message);
       },
     };
     const response = await handleTranscribe(
@@ -99,20 +99,20 @@ describe("handleTranscribe", () => {
     expect(response.status).toBe(503);
     expect(await response.json()).toMatchObject({
       error: "no-live-model",
-      message: noLiveModelMessage,
+      message: noLiveModel.message,
     });
   });
 
   it("answers GET ?live=1 with whether live text is off", async () => {
     const off: Transcriber = {
       ...ok,
-      liveOff: async () => noLiveModelMessage,
+      liveOff: async () => noLiveModel,
     };
     const response = await handleTranscribe(
       new Request("http://x/api/transcribe?live=1"),
       off,
       read,
     );
-    expect(await response.json()).toEqual({ off: noLiveModelMessage });
+    expect(await response.json()).toEqual({ off: noLiveModel });
   });
 });

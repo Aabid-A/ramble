@@ -20,8 +20,12 @@ const T0 = "Since 07:40 yesterday: 1 need you, 0 in flight, 0 done.";
 const ITEM = "1. radar: PR 14, 'Sweep', is waiting for your review.";
 const END = "That's everything since 07:40 yesterday.";
 const READ_BACK = "2 drafts: 1 for airmouse, 1 for radar. File them?";
-const LIVE_OFF =
-  "Live text is off: ~/.ramble/models/ggml-base.en-q5_1.bin is missing. To turn it on, run: `curl --create-dirs -L -o ~/.ramble/models/ggml-base.en-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin`";
+const LIVE_OFF = {
+  message:
+    "Live text is off: ~/.ramble/models/ggml-base.en-q5_1.bin is missing. To turn it on, run:",
+  command:
+    "curl --create-dirs -L -o ~/.ramble/models/ggml-base.en-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin",
+};
 const WHISPER_MISSING =
   "whisper.cpp isn't installed. Run `brew install whisper-cpp`, then reload. Your audio is kept.";
 
@@ -112,6 +116,8 @@ type Fakes = {
   live?: string[] | "missing";
   /** How many live text passes were asked for. */
   livePasses?: number;
+  /** Each live text pass takes this long to answer. */
+  liveDelayMs?: number;
   /** Holds a spoken command until this settles. */
   commandGate?: Promise<void>;
 };
@@ -194,14 +200,20 @@ async function fake(page: Page, f: Fakes) {
     if (sentence === f.hold) return; // never answered: Space stops it
     return r.fulfill({ body: wav(), contentType: "audio/wav" });
   });
-  await page.route("**/api/transcribe**", (r) => {
+  await page.route("**/api/transcribe**", async (r) => {
     if (r.request().method() === "DELETE") return r.fulfill({ status: 204 });
     if (new URL(r.request().url()).searchParams.get("live") === "1") {
       if (r.request().method() === "GET")
         return json(r, { off: f.live === "missing" ? LIVE_OFF : null });
       const n = (f.livePasses = (f.livePasses ?? 0) + 1);
+      if (f.liveDelayMs)
+        await new Promise((done) => setTimeout(done, f.liveDelayMs));
       if (f.live === "missing")
-        return json(r, { error: "no-live-model", message: LIVE_OFF }, 503);
+        return json(
+          r,
+          { error: "no-live-model", message: LIVE_OFF.message },
+          503,
+        );
       return json(r, { text: f.live?.[Math.min(n, f.live.length) - 1] ?? "" });
     }
     return json(r, { audioId: "a2", text: f.heard.shift() ?? "" });
@@ -593,9 +605,7 @@ test("live text: the transcription replaces the live words when listening stops"
     await page.goto("/");
     await expect(page.getByText(T0)).toBeVisible();
     await page.keyboard.press("u");
-    await expect(page.locator('li[aria-current="true"]')).toContainText(
-      "radar: PR 14",
-    );
+    await expect.poll(() => f.spoken).toContain(ITEM); // the item is playing
 
     await page.keyboard.press("Space");
     await expect(page.getByText("revise make the")).toBeVisible();
@@ -626,21 +636,57 @@ test("live text model missing: listening works, the stage panel names the comman
     // named on open, before the first tap
     await page.getByRole("button", { name: /Stages/ }).click();
     const off = page.getByText(/^Live text is off/);
-    await expect(off).toHaveText(LIVE_OFF.replace(/`/g, ""));
+    await expect(off).toHaveText(`${LIVE_OFF.message} ${LIVE_OFF.command}`);
     await page.screenshot({
       path: ".artifacts/e2e/live-text-off.png",
       fullPage: true,
     });
 
     await page.keyboard.press("Space");
-    await expect.poll(() => f.livePasses).toBe(1);
+    await expect(
+      page.getByRole("button", { name: /Stop and draft/ }),
+    ).toBeVisible();
+    // listen for more than two beats of page time: a live pass would have gone by now
+    const now = () => page.evaluate(() => performance.now());
+    const from = await now();
+    await expect.poll(now).toBeGreaterThan(from + 2200);
     await page.keyboard.press("Space");
     await expect(
       page.getByRole("heading", { name: "Ready to file" }),
     ).toBeVisible();
 
-    expect(f.livePasses).toBe(1); // a failed pass isn't tried again
-    await expect(off).toHaveText(LIVE_OFF.replace(/`/g, ""));
+    expect(f.livePasses ?? 0).toBe(0); // the page knew from the open: no pass is sent
+    await expect(off).toHaveText(`${LIVE_OFF.message} ${LIVE_OFF.command}`);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("live text slow pass: live text pauses, the final transcription still comes", async ({
+  playwright,
+  baseURL,
+}, testInfo) => {
+  const { page, browser } = await loudMicPage(playwright, baseURL, testInfo);
+  try {
+    const f = await rambleFakes(page, ["smooth the"]);
+    f.liveDelayMs = 1600; // past the 1.5 s limit
+    await page.goto("/");
+    await expect(page.getByText(T0)).toBeVisible();
+
+    await page.keyboard.press("Space");
+    // the slow pass's words still show; then live text pauses for this recording
+    await expect(page.getByText("smooth the", { exact: true })).toBeVisible();
+    // two more beats of page time: a pass that hadn't paused would have started
+    const now = () => page.evaluate(() => performance.now());
+    const from = await now();
+    await expect.poll(now).toBeGreaterThan(from + 2200);
+    expect(f.livePasses).toBe(1);
+
+    await page.keyboard.press("Space");
+    await expect(
+      page.getByRole("heading", { name: "Ready to file" }),
+    ).toBeVisible();
+    expect(f.livePasses).toBe(1);
   } finally {
     await browser.close();
   }

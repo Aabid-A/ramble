@@ -8,7 +8,7 @@ import {
   buildPrompt,
   createTranscriber,
   missingModelMessage,
-  noLiveModelMessage,
+  noLiveModel,
   parseWords,
   type Run,
 } from ".";
@@ -226,10 +226,10 @@ describe("live text", () => {
       transcriber.transcribeSoFar(new Uint8Array([1]), vocabulary),
     ).rejects.toMatchObject({
       code: "no-live-model",
-      message: noLiveModelMessage,
+      message: noLiveModel.message,
     });
     expect(calls).toEqual([]); // nothing runs: listening goes on as before
-    expect(noLiveModelMessage).toContain(
+    expect(noLiveModel.command).toBe(
       "curl --create-dirs -L -o ~/.ramble/models/ggml-base.en-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin",
     );
   });
@@ -270,7 +270,43 @@ describe("live text", () => {
     expect(await transcriber.liveOff()).toBeNull();
     const dir = await mkdtemp(join(tmpdir(), "ramble-test-"));
     const off = createTranscriber({ liveModelPath: join(dir, "absent.bin") });
-    expect(await off.liveOff()).toBe(noLiveModelMessage);
+    expect(await off.liveOff()).toEqual(noLiveModel);
+  });
+
+  it("names what failed when the small model is there but can't be read", async () => {
+    // a path under a plain file: stat fails with ENOTDIR, not "missing"
+    const dir = await mkdtemp(join(tmpdir(), "ramble-test-"));
+    await writeFile(join(dir, "file"), "x");
+    const off = createTranscriber({
+      liveModelPath: join(dir, "file", "live.bin"),
+    });
+    expect(await off.liveOff()).toEqual({
+      message:
+        "Live text is off: Ramble can't read ~/.ramble/models/ggml-base.en-q5_1.bin (ENOTDIR).",
+      command: null,
+    });
+  });
+
+  it("never says the audio is kept after a failed live pass: it isn't", async () => {
+    const failing = (failure: Error) =>
+      setup(async (file) => {
+        if (file === "whisper-cli") throw failure;
+      }).then(({ transcriber }) =>
+        transcriber.transcribeSoFar(new Uint8Array([1]), vocabulary),
+      );
+    await expect(failing(new Error("crashed"))).rejects.toMatchObject({
+      code: "whisper-failed",
+      message: "whisper.cpp could not finish.",
+      audioId: undefined,
+    });
+    const missing = Object.assign(new Error("spawn whisper-cli ENOENT"), {
+      code: "ENOENT",
+    });
+    await expect(failing(missing)).rejects.toMatchObject({
+      code: "not-installed",
+      message:
+        "whisper.cpp isn't installed. Run `brew install whisper.cpp`, then reload.",
+    });
   });
 
   it("shows nothing for a phrase whisper makes from silence, and drops a cut-off mark", async () => {

@@ -4,12 +4,17 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { ReplyRequest } from "@/lib/replies";
-import type { LiveTextStop, LiveWords } from "@/lib/transcription/partial";
+import {
+  finalWords,
+  type LiveTextStop,
+  type LiveWords,
+} from "@/lib/transcription/partial";
 
 import {
   api,
   ApiError,
   type Item,
+  type LiveOff,
   type Ramble,
   type ReplyAction,
   type Repo,
@@ -76,10 +81,11 @@ const WAITING_ANSWER = "Say yes, no, drop or redo";
 /** whisper prints `[BLANK_AUDIO]` and the like for silence. */
 const spoken = (text: string) => text.replace(/\[[^\]]*\]/g, "").trim();
 
-/** The transcription in live text's place: every word is final, so none is dimmed. */
-const finalWords = (text: string): LiveWords => {
-  const words = spoken(text).split(/\s+/).filter(Boolean);
-  return { words, sure: words.map(() => true) };
+/** Shown when Ramble couldn't ask the server whether live text can run. */
+const LIVE_UNCHECKED: LiveOff = {
+  message:
+    "Live text is off: Ramble couldn't check for its model. Reload to try again.",
+  command: null,
 };
 
 const NEXT_LABEL: Record<string, string> = {
@@ -121,8 +127,10 @@ export function MainScreen() {
   const [cantHear, setCantHear] = useState(false);
   /** The words heard so far while listening, then the transcription while working. */
   const [live, setLive] = useState<LiveWords | null>(null);
-  /** Why live text is off, with the command that turns it on. */
-  const [liveOff, setLiveOff] = useState<string | null>(null);
+  /** Why live text is off; while it is, listening sends no live pass. */
+  const [liveOff, setLiveOff] = useState<LiveOff | null>(null);
+  /** The same, for a listen started from an older render's closure. */
+  const liveOffNow = useRef<LiveOff | null>(null);
   const [playing, setPlaying] = useState<number | null>(null);
   const [updatePlaying, setUpdatePlaying] = useState(false);
   const [showUpdate, setShowUpdate] = useState(false);
@@ -246,14 +254,21 @@ export function MainScreen() {
     setLabel(next.kind === "ramble-answer" ? WAITING_ANSWER : "Listening");
     setLive(null);
     setPhase("listening");
-    const started = startRecording(() => void finishListening(), setCantHear, {
-      onWords: (words) => {
-        setLive(words);
-        setLiveOff(null);
-        if (words.words.length > 0) setCantHear(false); // words came, so it hears
-      },
-      onStop: liveTextStopped,
-    });
+    const started = startRecording(
+      () => void finishListening(),
+      setCantHear,
+      liveOffNow.current
+        ? undefined // the stage panel already says why: listening works as before
+        : {
+            onWords: (words) => {
+              setLive(words);
+              if (words.words.length > 0) setCantHear(false); // words came, so it hears
+            },
+            onMiss: (error) =>
+              console.warn("A live text pass failed; the next one runs", error),
+            onStop: liveTextStopped,
+          },
+    );
     recording.current = started;
     try {
       await started;
@@ -266,12 +281,23 @@ export function MainScreen() {
     }
   };
 
-  /** Listening goes on without live text; a missing model is named in the stage panel. */
+  /** Asks whether live text can run; the stage panel shows why not. */
+  const checkLiveText = () => {
+    const show = (off: LiveOff | null) => {
+      liveOffNow.current = off;
+      setLiveOff(off);
+    };
+    api.liveOff().then(show, (error: unknown) => {
+      console.warn("Ramble couldn't check whether live text can run", error);
+      show(LIVE_UNCHECKED);
+    });
+  };
+
+  /** Listening goes on without live text; the stage panel says why. */
   const liveTextStopped = (why: LiveTextStop) => {
-    if (why.reason === "slow") return; // the final transcription still comes
-    if (why.error instanceof ApiError && why.error.code === "no-live-model")
-      setLiveOff(why.error.message);
-    else console.warn("Live text stopped", why.error);
+    if (why.reason === "slow") return; // only this recording; the final pass still runs
+    console.warn("Live text stopped: its model is missing", why.error);
+    checkLiveText();
   };
 
   const finishListening = async () => {
@@ -317,7 +343,7 @@ export function MainScreen() {
     try {
       const t = await api.transcribe(audio, expect);
       void api.discardAudio(t.audioId);
-      setLive(finalWords(t.text));
+      setLive(finalWords(spoken(t.text)));
       const text = spoken(t.text);
       if (text === "") {
         await sayThenIdle(NOT_CAUGHT);
@@ -528,7 +554,7 @@ export function MainScreen() {
         return idle();
       }
       if (event.type === "transcription") {
-        setLive(finalWords(event.text));
+        setLive(finalWords(spoken(event.text)));
         if (spoken(event.text) === "") {
           abort.abort();
           void api.discardAudio(event.audioId);
@@ -678,8 +704,8 @@ export function MainScreen() {
       (r) => r && setRamble(r),
       () => {},
     );
-    // the stage panel names the command before the first tap, too
-    api.liveOff().then(setLiveOff, () => {});
+    // the stage panel says why live text is off before the first tap, too
+    checkLiveText();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on open
   }, []);
 

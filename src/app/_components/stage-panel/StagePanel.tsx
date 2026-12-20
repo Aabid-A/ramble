@@ -6,6 +6,8 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import type { LiveOff } from "@/lib/transcription";
+
 import { MicChoice } from "./MicChoice";
 import { PANEL_KEY } from "./panel-state";
 import { STAGES, type StagesState } from "./stages";
@@ -102,8 +104,8 @@ export function StagePanel({
   current: string | null;
   busy: boolean;
   onEditWord: (heard: string, meant: string) => void;
-  /** Why live text is off, with the command that turns it on; null while it works. */
-  liveOff: string | null;
+  /** Why live text is off; null while it works. */
+  liveOff: LiveOff | null;
 }) {
   const { views } = stages;
   return (
@@ -123,11 +125,13 @@ export function StagePanel({
           <MicChoice busy={busy} />
           {liveOff && (
             <p className="ms-muted sp-live-off">
-              {liveOff
-                .split("`")
-                .map((part, i) =>
-                  i % 2 === 1 ? <code key={i}>{part}</code> : part,
-                )}
+              {liveOff.message}
+              {liveOff.command && (
+                <>
+                  {" "}
+                  <code>{liveOff.command}</code>
+                </>
+              )}
             </p>
           )}
           {views.length === 0 ? (

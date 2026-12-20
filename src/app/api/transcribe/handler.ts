@@ -8,8 +8,19 @@ import {
   TranscriptionError,
   maxAudioBytes,
   type Transcriber,
+  type TranscriptionErrorCode,
   type VocabularyWords,
 } from "@/lib/transcription";
+
+const statusOf: Record<TranscriptionErrorCode, number> = {
+  "no-audio": 400,
+  "unknown-audio": 404,
+  "live-busy": 429, // the page tries again on its next beat
+  "no-live-model": 503,
+  "not-installed": 500,
+  "convert-failed": 500,
+  "whisper-failed": 500,
+};
 
 export async function handleTranscribe(
   request: Request,
@@ -51,26 +62,13 @@ export async function handleTranscribe(
       return failure(413, "no-audio", "The recording is too large.");
     }
     if (url.searchParams.get("live") === "1") {
-      const text = await transcriber.transcribeSoFar(
-        audio,
-        vocabulary,
-        expected,
-      );
+      const text = await transcriber.transcribeSoFar(audio, vocabulary);
       return json({ text });
     }
     return json(await transcriber.transcribeNew(audio, vocabulary, expected));
   } catch (error) {
     if (error instanceof TranscriptionError) {
-      const status =
-        error.code === "no-audio"
-          ? 400
-          : error.code === "unknown-audio"
-            ? 404
-            : error.code === "no-live-model"
-              ? 503
-              : error.code === "live-busy"
-                ? 429
-                : 500;
+      const status = statusOf[error.code];
       return Response.json(
         { error: error.code, message: error.message, audioId: error.audioId },
         { status, headers: { "Cache-Control": "no-store" } },

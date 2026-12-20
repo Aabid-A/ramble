@@ -1,12 +1,13 @@
 // The main screen's calls to its own routes. Types are imported as types only,
 // so no server module reaches the browser bundle.
 import type { Command } from "@/lib/commands";
+import type { LiveOff } from "@/lib/transcription";
 import type { Ramble, RambleEvent } from "@/lib/rambles";
 import type { ReplyAction, ReplyRequest } from "@/lib/replies";
 import type { WatchedRepo } from "@/lib/repos";
 import type { UpdateItem, UpdatePart } from "@/lib/update/items";
 
-export type { Ramble, RambleEvent, ReplyAction };
+export type { LiveOff, Ramble, RambleEvent, ReplyAction };
 
 export type Item = UpdateItem & { part: UpdatePart; sentence: string };
 
@@ -171,9 +172,9 @@ export const api = {
       )
     ).text,
 
-  /** Why live text is off, with the command that turns it on; null when it can run. */
+  /** Why live text is off; null when it can run. */
   liveOff: async () =>
-    (await json<{ off: string | null }>(await fetch("/api/transcribe?live=1")))
+    (await json<{ off: LiveOff | null }>(await fetch("/api/transcribe?live=1")))
       .off,
 
   discardAudio: async (id: string) => {
