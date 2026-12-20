@@ -28,8 +28,13 @@
   font-weight: var(--weight-body);
   color: var(--ink);
 }
+/* The count line's text arrives after the first paint and wraps beside the brand: three lines
+   on a phone, two from 768px. Its room is kept from the start, so the screen never drops. */
 .ms-count {
   flex: 1 1 16em;
+  display: flex;
+  align-items: center;
+  min-height: 3lh;
 }
 .ms-keys {
   display: none;
@@ -299,6 +304,9 @@
 }
 
 @media (min-width: 768px) {
+  .ms-count {
+    min-height: 2lh;
+  }
   .ms-keys,
   .ms-stat-wide {
     display: inline;
@@ -375,4 +383,11 @@
 }
 .ms-part h2 {
   font-weight: var(--weight-body);
+}
+
+/* From 1280px the longest count line fits on one line */
+@media (min-width: 1280px) {
+  .ms-count {
+    min-height: auto;
+  }
 }
