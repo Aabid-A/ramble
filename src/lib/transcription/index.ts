@@ -371,7 +371,7 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
         return await inWorkFolder(async (work) => {
           const input = join(work, "so-far");
           await writeFile(input, audio);
-          return textOf(await wordsOf(input, work, liveModelPath, prompt));
+          return liveTextOf(await wordsOf(input, work, liveModelPath, prompt));
         });
       } finally {
         livePass = false;
@@ -382,6 +382,25 @@ export function createTranscriber(settings: Settings = {}): Transcriber {
 }
 
 const textOf = (words: readonly Word[]) => words.map((w) => w.text).join(" ");
+
+/** What whisper makes of near silence or a clip cut short; live text shows none of them. */
+const silencePhrases = new Set([
+  "the end",
+  "thank you",
+  "thanks for watching",
+  "you",
+  "bye",
+]);
+
+/** A live pass's words, minus a phrase made from silence and the mark of a cut-off word. */
+function liveTextOf(words: readonly Word[]): string {
+  const text = textOf(words).replace(/(\.\.\.|…|-)$/, "");
+  const said = text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N} ]/gu, "")
+    .trim();
+  return silencePhrases.has(said) ? "" : text;
+}
 
 function isMissing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";

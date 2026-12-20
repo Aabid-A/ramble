@@ -272,4 +272,27 @@ describe("live text", () => {
     const off = createTranscriber({ liveModelPath: join(dir, "absent.bin") });
     expect(await off.liveOff()).toBe(noLiveModelMessage);
   });
+
+  it("shows nothing for a phrase whisper makes from silence, and drops a cut-off mark", async () => {
+    const said = (text: string) =>
+      setup(async (file, args) => {
+        if (file !== "whisper-cli") return;
+        const base = args[args.indexOf("-of") + 1]!;
+        const transcription = text
+          .split(" ")
+          .map((w) => ({ text: ` ${w}`, offsets: { from: 0, to: 1 } }));
+        await writeFile(`${base}.json`, JSON.stringify({ transcription }));
+      }).then(({ transcriber }) =>
+        transcriber.transcribeSoFar(new Uint8Array([1]), vocabulary),
+      );
+    expect(await said("The end.")).toBe("");
+    expect(await said("Thank you.")).toBe("");
+    expect(await said("smooth the jon...")).toBe("smooth the jon");
+    expect(await said("slow it down at night so-")).toBe(
+      "slow it down at night so",
+    );
+    expect(await said("thank you for the sweep")).toBe(
+      "thank you for the sweep",
+    );
+  });
 });

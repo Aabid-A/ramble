@@ -114,4 +114,7 @@
   font-size: var(--text-xs);
   white-space: nowrap;
   user-select: all;
+  /* the line goes on past the edge: a thin bar and a fade say so */
+  scrollbar-width: thin;
+  mask-image: linear-gradient(to right, var(--ink) 85%, transparent);
 }
