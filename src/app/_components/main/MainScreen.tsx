@@ -680,7 +680,12 @@ export function MainScreen() {
       </div>
 
       <footer className="ms-footer">
-        <RepoStrip repos={repos} />
+        <RepoStrip
+          repos={repos}
+          onToggle={(action, repo) =>
+            api.setRepo(action, repo.fullName).then(setRepos, fail)
+          }
+        />
         <StatsLine stats={stats} />
       </footer>
     </div>

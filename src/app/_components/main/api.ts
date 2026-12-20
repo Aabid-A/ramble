@@ -23,7 +23,10 @@ export type Update = {
 export type Repo = Pick<
   WatchedRepo,
   "fullName" | "name" | "focused" | "checkError"
->;
+> & {
+  /** Muted in settings: shown dimmed in the strip so it can be watched again. */
+  muted: boolean;
+};
 
 /** A failure with the words to show; `audioId` is set when the recording is kept. */
 export class ApiError extends Error {
@@ -80,6 +83,14 @@ async function* lines(sent: Promise<Response>): AsyncGenerator<RambleEvent> {
 export const api = {
   repos: async () =>
     (await json<{ repos: Repo[] }>(await fetch("/api/repos?refresh=1"))).repos,
+
+  /** The strip's click: the same settings command as the spoken one; returns the strip. */
+  setRepo: async (action: "watch" | "mute" | "focus", fullName: string) =>
+    (
+      await json<{ repos: Repo[] }>(
+        await post("/api/repos", { action, repo: fullName }),
+      )
+    ).repos,
 
   update: async () => json<Update>(await fetch("/api/update")),
 

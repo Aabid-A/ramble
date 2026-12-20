@@ -9,6 +9,7 @@ const { execFile, store } = vi.hoisted(() => ({
   execFile: vi.fn(),
   store: {
     readSettings: vi.fn(),
+    updateSettings: vi.fn(),
     updateVocabulary: vi.fn(),
   },
 }));
@@ -19,7 +20,7 @@ vi.mock("@/lib/store", async (importOriginal) => ({
   store,
 }));
 
-import { GET } from "./route";
+import { GET, POST } from "./route";
 
 const refresh = () => new Request("http://localhost/api/repos?refresh=1");
 
@@ -40,29 +41,30 @@ beforeEach(() => {
     lastUpdateHeard: null,
   });
   store.updateVocabulary.mockReset();
+  store.updateSettings.mockReset();
 });
 
+const listing = JSON.stringify([
+  {
+    name: "radar",
+    owner: { login: "me" },
+    description: "d",
+    pushedAt: new Date().toISOString(),
+    isArchived: false,
+  },
+]);
+
+function stubGhWithRadar() {
+  gh((args, done) => {
+    if (args[0] === "repo") return done(null, listing, "");
+    if (args[args.length - 1].endsWith("factory.json")) {
+      return done(null, "{}", "");
+    }
+    done(new Error("404"), "", "gh: Not Found (HTTP 404)");
+  });
+}
+
 describe("GET /api/repos", () => {
-  const listing = JSON.stringify([
-    {
-      name: "radar",
-      owner: { login: "me" },
-      description: "d",
-      pushedAt: new Date().toISOString(),
-      isArchived: false,
-    },
-  ]);
-
-  function stubGhWithRadar() {
-    gh((args, done) => {
-      if (args[0] === "repo") return done(null, listing, "");
-      if (args[args.length - 1].endsWith("factory.json")) {
-        return done(null, "{}", "");
-      }
-      done(new Error("404"), "", "gh: Not Found (HTTP 404)");
-    });
-  }
-
   it("returns the watched repos with factory and focus flags, and seeds the vocabulary", async () => {
     stubGhWithRadar();
     const res = await GET(refresh());
@@ -76,6 +78,7 @@ describe("GET /api/repos", () => {
           description: "d",
           factory: true,
           focused: true,
+          muted: false,
           seedWords: ["radar"],
           checkError: null,
         },
@@ -89,6 +92,25 @@ describe("GET /api/repos", () => {
       corrections: { heard: "meant" },
       nicknames: {},
     });
+  });
+
+  it("lists muted repos last, dimmed, so they can be watched again", async () => {
+    store.readSettings.mockResolvedValue({
+      pins: [],
+      mutes: [{ owner: null, name: "old" }],
+      focus: [],
+      historyOn: true,
+      lastUpdateHeard: null,
+    });
+    stubGhWithRadar();
+    const res = await GET(refresh());
+    const { repos } = (await res.json()) as {
+      repos: { fullName: string; muted: boolean }[];
+    };
+    expect(repos.map((r) => [r.fullName, r.muted])).toEqual([
+      ["me/radar", false],
+      ["old", true],
+    ]);
   });
 
   it("serves the session cache until asked to refresh", async () => {
@@ -154,5 +176,56 @@ describe("GET /api/repos", () => {
         "~/.ramble/settings.json isn't valid JSON. Fix or delete it, then reload.",
       kind: "store",
     });
+  });
+});
+
+describe("POST /api/repos", () => {
+  const post = (body: unknown) =>
+    new Request("http://localhost/api/repos", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  it("mutes and watches through the same settings change as the spoken command", async () => {
+    const settings = { pins: [], mutes: [], focus: [], historyOn: true };
+    store.readSettings.mockResolvedValue(settings);
+    let saved: Record<string, unknown> = {};
+    store.updateSettings.mockImplementation(async (change) => {
+      saved = change(settings);
+    });
+    stubGhWithRadar();
+    await POST(post({ action: "mute", repo: "me/radar" }));
+    expect(saved.mutes).toEqual([{ owner: "me", name: "radar" }]);
+    await POST(post({ action: "watch", repo: "me/radar" }));
+    expect(saved.mutes).toEqual([]);
+    expect(saved.pins).toEqual([{ owner: "me", name: "radar" }]);
+  });
+
+  it("toggles focus in and out of the focus list", async () => {
+    const settings = {
+      pins: [],
+      mutes: [],
+      focus: [{ owner: null, name: "airmouse" }],
+      historyOn: true,
+    };
+    store.readSettings.mockResolvedValue(settings);
+    let saved: Record<string, unknown> = {};
+    store.updateSettings.mockImplementation(async (change) => {
+      saved = change(settings);
+    });
+    stubGhWithRadar();
+    await POST(post({ action: "focus", repo: "me/radar" }));
+    expect(saved.focus).toEqual([
+      { owner: null, name: "airmouse" },
+      { owner: "me", name: "radar" },
+    ]);
+    await POST(post({ action: "focus", repo: "airmouse" }));
+    expect(saved.focus).toEqual([]);
+  });
+
+  it("refuses a request it cannot read", async () => {
+    const res = await POST(post({ action: "delete", repo: "me/radar" }));
+    expect(res.status).toBe(400);
   });
 });
