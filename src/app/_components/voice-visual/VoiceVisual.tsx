@@ -27,11 +27,12 @@ export function VoiceVisual({
   useEffect(() => {
     const el = host.current;
     if (!el) return;
+    let alive = true; // a build that finishes after unmount must not take the ref
     const mounted = mountScene(el, async (canvas) => {
       const { build } = await import("./scene"); // the scene loads only when it starts
       const built = await build(canvas);
       built.setState(stateRef.current);
-      scene.current = built;
+      if (alive) scene.current = built;
       return built;
     });
     invalidate.current = mounted.invalidate;
@@ -45,6 +46,7 @@ export function VoiceVisual({
     };
     window.addEventListener("pointermove", onPointer, { passive: true });
     return () => {
+      alive = false;
       window.removeEventListener("pointermove", onPointer);
       mounted.destroy();
       scene.current = null;
