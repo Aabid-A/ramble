@@ -19,7 +19,8 @@ import {
 export type Candidate = Pick<
   WatchedRepo,
   "fullName" | "name" | "seedWords" | "focused"
->;
+> &
+  Partial<Pick<WatchedRepo, "pushedAt">>;
 
 /** nickname → repo name, from the vocabulary. */
 export type Nicknames = Record<string, string>;
@@ -232,6 +233,13 @@ function seedEvidence(
   });
 }
 
+/** Ties (most often two repos with no evidence) go to the focused, then the most recently pushed. */
+function tieOrder(a: Candidate, b: Candidate): number {
+  if (a.focused !== b.focused) return a.focused ? -1 : 1;
+  const pushed = (c: Candidate) => Date.parse(c.pushedAt ?? "") || 0;
+  return pushed(b) - pushed(a) || a.fullName.localeCompare(b.fullName);
+}
+
 /** Every candidate's score for one text, best first. */
 export function scoreRepos(
   text: string,
@@ -243,6 +251,11 @@ export function scoreRepos(
   const stems = words.map(stem);
   const sharing = seedSharing(candidates);
   const focusOn = candidates.some((candidate) => candidate.focused);
+  const rank = new Map(
+    [...candidates]
+      .sort(tieOrder)
+      .map((candidate, i) => [candidate.fullName, i]),
+  );
   return candidates
     .map((candidate) => {
       let evidence = [
@@ -264,7 +277,23 @@ export function scoreRepos(
         evidence: shown,
       };
     })
-    .sort((a, b) => b.score - a.score || a.repo.localeCompare(b.repo));
+    .sort(
+      (a, b) =>
+        b.score - a.score || (rank.get(a.repo) ?? 0) - (rank.get(b.repo) ?? 0),
+    );
+}
+
+/**
+ * With no evidence for any repo and exactly one focused repo, the segment
+ * belongs to that repo: the owner's focus is the answer, so nothing is asked.
+ */
+function focusFallback(
+  scores: RepoScore[],
+  candidates: Candidate[],
+): string | null {
+  if (scores.some((score) => score.score > 0)) return null;
+  const focused = candidates.filter((candidate) => candidate.focused);
+  return focused.length === 1 ? focused[0].fullName : null;
 }
 
 /**
@@ -307,7 +336,7 @@ export function matchRepos(
         segment,
         top: top.map(({ repo, score }) => ({ repo, score })),
       });
-      const repo = clearRepo(scores);
+      const repo = clearRepo(scores) ?? focusFallback(scores, candidates);
       if (repo) events.push({ type: "picked", segment, repo });
       else {
         events.push({

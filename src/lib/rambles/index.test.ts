@@ -111,6 +111,37 @@ const EVERY_STAGE = [
   "say",
 ];
 
+describe("a ramble with focus", () => {
+  it("files a draft with no evidence to the one focused repo, without asking", async () => {
+    const { deps } = setup(three);
+    deps.watched = async () =>
+      repos.map((r) => ({ ...r, focused: r.name === "radar" }));
+    deps.transcriber = {
+      ...deps.transcriber,
+      transcribeNew: async () => ({
+        audioId: "a2",
+        text: "The weather is nice today.",
+        words: [],
+      }),
+    };
+    const sent: { repo: string | null; close: string[] }[][] = [];
+    deps.drafter = {
+      ...deps.drafter,
+      draft: async (segments) => {
+        sent.push(segments.map((s) => ({ repo: s.repo, close: s.close })));
+        return {
+          ok: true,
+          drafts: [draft({ repo: "me/radar" })],
+          tokens: { input: 1, output: 1 },
+        };
+      },
+    };
+    const events = await run(deps);
+    expect(events.at(-1)).toMatchObject({ ramble: { phase: "readback" } });
+    expect(sent[0]).toEqual([{ repo: "me/radar", close: [] }]);
+  });
+});
+
 describe("a ramble", () => {
   it("streams the stages, reads back, and files two issues and a comment after yes", async () => {
     const { deps, calls } = setup(three);

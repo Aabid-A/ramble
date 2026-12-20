@@ -85,6 +85,90 @@ describe("scoreRepos", () => {
   });
 });
 
+describe("scoreRepos with no evidence", () => {
+  const none = "The weather is nice today.";
+  const at = (name: string, pushedAt: string, focused = false) => ({
+    ...repo(name, [name], focused),
+    pushedAt,
+  });
+
+  it("ranks the focused repos first", () => {
+    const list = [
+      at("alpha", "2026-01-01T00:00:00Z"),
+      at("beta", "2026-01-01T00:00:00Z", true),
+      at("gamma", "2026-01-01T00:00:00Z", true),
+    ];
+    expect(scoreRepos(none, list, {}).map((s) => s.repo)).toEqual([
+      "owner/beta",
+      "owner/gamma",
+      "owner/alpha",
+    ]);
+  });
+
+  it("with no focus, ranks by the most recent push, not alphabetically", () => {
+    const list = [
+      at("alpha", "2026-01-01T00:00:00Z"),
+      at("beta", "2026-03-01T00:00:00Z"),
+      at("gamma", "2026-02-01T00:00:00Z"),
+    ];
+    expect(scoreRepos(none, list, {}).map((s) => s.repo)).toEqual([
+      "owner/beta",
+      "owner/gamma",
+      "owner/alpha",
+    ]);
+  });
+
+  it("a named repo still beats focus", () => {
+    const list = [
+      at("alpha", "2026-01-01T00:00:00Z"),
+      at("beta", "2026-01-01T00:00:00Z", true),
+    ];
+    expect(scoreRepos("Alpha needs a fix.", list, {})[0].repo).toBe(
+      "owner/alpha",
+    );
+  });
+});
+
+describe("matchRepos focus fallback", () => {
+  it("files a segment with no evidence to the one focused repo, clear", () => {
+    const list = candidates.map((c) =>
+      c.name === "ramble" ? { ...c, focused: true } : c,
+    );
+    const result = matchRepos(["The weather is nice today."], list, {});
+    expect(result.output[0]).toMatchObject({
+      repo: "owner/ramble",
+      status: "clear",
+    });
+    expect(result.events).toContainEqual({
+      type: "picked",
+      segment: 0,
+      repo: "owner/ramble",
+    });
+  });
+
+  it("asks when several repos are focused and the segment has no evidence", () => {
+    const list = candidates.map((c) =>
+      c.name === "ramble" || c.name === "radar" ? { ...c, focused: true } : c,
+    );
+    const result = matchRepos(["The weather is nice today."], list, {});
+    expect(result.output[0]).toMatchObject({ repo: null, status: "close" });
+    expect(
+      result.output[0].top
+        .slice(0, 2)
+        .map((s) => s.repo)
+        .sort(),
+    ).toEqual(["owner/radar", "owner/ramble"]);
+  });
+
+  it("still picks a named repo when exactly one is focused", () => {
+    const list = candidates.map((c) =>
+      c.name === "ramble" ? { ...c, focused: true } : c,
+    );
+    const result = matchRepos(["Radar needs a dark mode."], list, {});
+    expect(result.output[0].repo).toBe("owner/radar");
+  });
+});
+
 describe("matchRepos", () => {
   it("picks a clear winner: at least 0.6 and 0.2 ahead", () => {
     const result = matchRepos(["Radar needs a dark mode."], candidates, {});
