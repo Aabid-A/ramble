@@ -60,3 +60,8 @@ export function constraintsFor(input: Input | null): MediaStreamConstraints {
 export function cleanLabel(label: string): string {
   return label.replace(/^(default|communications) - /i, "");
 }
+
+/** The name to show: without the "(Built-in)" or "(05ac:8103)" Chrome adds. */
+export function micName(label: string): string {
+  return cleanLabel(label).replace(/\s*\([^()]*\)$/, "") || label;
+}

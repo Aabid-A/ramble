@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { chooseInput, constraintsFor, isBluetooth, RAW_AUDIO } from "./mic";
+import {
+  chooseInput,
+  constraintsFor,
+  isBluetooth,
+  micName,
+  RAW_AUDIO,
+} from "./mic";
 
 const builtIn = { deviceId: "a", label: "MacBook Pro Microphone (Built-in)" };
 const pods = { deviceId: "b", label: "AirPods Pro" };
@@ -47,5 +53,16 @@ describe("constraintsFor", () => {
     expect(constraintsFor(builtIn).audio).toMatchObject({
       deviceId: { exact: "a" },
     });
+  });
+});
+
+describe("micName", () => {
+  it("shows the name without what Chrome adds", () => {
+    expect(micName("MacBook Pro Microphone (Built-in)")).toBe(
+      "MacBook Pro Microphone",
+    );
+    expect(micName("Default - AirPods Pro (Bluetooth)")).toBe("AirPods Pro");
+    expect(micName("USB Mic (05ac:8103)")).toBe("USB Mic");
+    expect(micName("Studio Mic")).toBe("Studio Mic");
   });
 });

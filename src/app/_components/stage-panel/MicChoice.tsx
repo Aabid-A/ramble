@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 
 import { chooseMicrophone, watchMicrophone, type MicInfo } from "../main/audio";
+import { micName } from "../main/mic";
 
 export function MicChoice({ busy }: { busy: boolean }) {
   const [info, setInfo] = useState<MicInfo | null>(null);
@@ -18,7 +19,9 @@ export function MicChoice({ busy }: { busy: boolean }) {
   if (!info) return <p className="ms-muted">Mic: opens on your first tap.</p>;
   return (
     <div className="sp-mic">
-      <p className="label">Mic: {info.inUse || "none open"}</p>
+      <p className="label">
+        Mic: {info.inUse ? micName(info.inUse) : "none open"}
+      </p>
       {(error ?? info.problem) && (
         <p role="alert" className="ms-muted">
           {error ?? info.problem}
@@ -34,7 +37,7 @@ export function MicChoice({ busy }: { busy: boolean }) {
           <option value="">Automatic</option>
           {info.inputs.map((i) => (
             <option key={i.deviceId} value={i.label}>
-              {i.label}
+              {micName(i.label)}
             </option>
           ))}
         </select>
