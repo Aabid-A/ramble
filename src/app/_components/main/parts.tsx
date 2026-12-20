@@ -7,24 +7,50 @@ const shortName = (repo: string) => repo.split("/").pop() ?? repo;
 /** Others shown by name after the focused repos; the rest are a count. */
 const OTHERS_SHOWN = 4;
 
-export function RepoStrip({ repos }: { repos: Repo[] | null }) {
+export function RepoStrip({
+  repos,
+  onToggle,
+}: {
+  repos: Repo[] | null;
+  onToggle: (action: "watch" | "mute" | "focus", repo: Repo) => void;
+}) {
   if (!repos) return <p className="label ms-strip">Watching …</p>;
-  const focused = repos.filter((r) => r.focused);
-  const others = repos.filter((r) => !r.focused);
+  const muted = repos.filter((r) => r.muted);
+  const watched = repos.filter((r) => !r.muted);
+  const focused = watched.filter((r) => r.focused);
+  const others = watched.filter((r) => !r.focused);
   const shown = others.slice(0, OTHERS_SHOWN);
   const name = (r: Repo) => (
-    <li
-      key={r.fullName}
-      className={r.checkError ? "ms-repo ms-repo-failed" : "ms-repo"}
-      title={r.checkError ?? r.fullName}
-      tabIndex={0}
-    >
-      {r.checkError ?? r.name}
+    <li key={r.fullName} className="ms-repo-row">
+      <button
+        type="button"
+        className={
+          r.checkError
+            ? "ms-repo ms-repo-failed ms-repo-toggle"
+            : "ms-repo ms-repo-toggle"
+        }
+        aria-pressed={!r.muted}
+        title={r.checkError ?? r.fullName}
+        onClick={() => onToggle(r.muted ? "watch" : "mute", r)}
+      >
+        {r.checkError ?? r.name}
+      </button>
+      {!r.muted && (
+        <button
+          type="button"
+          className="ms-repo-focus"
+          aria-pressed={r.focused}
+          aria-label={`Focus on ${r.name}`}
+          onClick={() => onToggle("focus", r)}
+        >
+          focus
+        </button>
+      )}
     </li>
   );
   return (
     <div className="label ms-strip" aria-label="Watched repos">
-      <span>Watching {repos.length}</span>
+      <span>Watching {watched.length}</span>
       {focused.length > 0 && (
         <ul className="ms-strip-group ms-focus" aria-label="Focus">
           <li aria-hidden="true">Focus</li>
@@ -37,6 +63,12 @@ export function RepoStrip({ repos }: { repos: Repo[] | null }) {
           {others.length > shown.length && (
             <li>+{others.length - shown.length}</li>
           )}
+        </ul>
+      )}
+      {muted.length > 0 && (
+        <ul className="ms-strip-group ms-muted-group" aria-label="Muted">
+          <li aria-hidden="true">Muted</li>
+          {muted.map(name)}
         </ul>
       )}
     </div>

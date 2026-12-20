@@ -393,3 +393,72 @@ test("whisper missing: the error names the next step", async ({ page }) => {
     fullPage: true,
   });
 });
+
+test("repo strip: mute, watch again and focus, each saved at once", async ({
+  page,
+}) => {
+  const f: Fakes = { spoken: [], writes: [], heard: [], rambleStream: [] };
+  await fake(page, f);
+  const json = (route: Route, body: unknown) => route.fulfill({ json: body });
+  // The strip's settings: each click runs the same command as the spoken one.
+  const state = repos.map((r) => ({ ...r, muted: false }));
+  const posted: unknown[] = [];
+  await page.route("**/api/repos**", (r) => {
+    if (r.request().method() === "POST") {
+      const body = r.request().postDataJSON() as {
+        action: string;
+        repo: string;
+      };
+      posted.push(body);
+      const row = state.find((x) => x.fullName === body.repo);
+      if (row && body.action === "mute") row.muted = true;
+      if (row && body.action === "watch") row.muted = false;
+      if (row && body.action === "focus") row.focused = !row.focused;
+    }
+    return json(r, { repos: state });
+  });
+  await page.goto("/");
+  const strip = page.getByLabel("Watched repos");
+  await expect(strip.getByText("Watching 2")).toBeVisible();
+
+  // Mute by click: radar leaves the watched count and stays in a dimmed Muted group.
+  await strip.getByRole("button", { name: "radar", exact: true }).click();
+  await expect(strip.getByText("Watching 1")).toBeVisible();
+  const muted = strip.locator(".ms-muted-group");
+  await expect(muted.getByRole("button", { name: "radar" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+
+  // Watch again from the keyboard: Enter on the focused muted repo.
+  await muted.getByRole("button", { name: "radar" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(strip.getByText("Watching 2")).toBeVisible();
+  await expect(strip.locator(".ms-muted-group")).toHaveCount(0);
+  await expect(
+    strip.getByRole("button", { name: "radar", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  // Focus radar: it joins the Focus group and its focus toggle is pressed.
+  await strip.getByRole("button", { name: "Focus on radar" }).click();
+  await expect(
+    strip
+      .locator(".ms-focus")
+      .getByRole("button", { name: "radar", exact: true }),
+  ).toBeVisible();
+  await expect(
+    strip.getByRole("button", { name: "Focus on radar" }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await strip.scrollIntoViewIfNeeded();
+  await page.screenshot({
+    path: ".artifacts/e2e/repo-strip.png",
+    clip: await strip.boundingBox().then((b) => ({ ...b!, x: 0, width: 1280 })),
+  });
+
+  expect(posted).toEqual([
+    { action: "mute", repo: "me/radar" },
+    { action: "watch", repo: "me/radar" },
+    { action: "focus", repo: "me/radar" },
+  ]);
+});
