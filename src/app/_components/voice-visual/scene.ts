@@ -216,7 +216,7 @@ export async function build(canvas: HTMLCanvasElement): Promise<VoiceScene> {
   gl.clearColor(0, 0, 0, 0);
 
   let state: VisualState = "idle";
-  let form: Form = formFor("idle", 0);
+  let form: Form = formFor("idle");
   let t = 2.2; // the moment the still was made from
   let spin = VIEW.spin;
   const gaze = { x: 0, y: 0, toX: 0, toY: 0 };

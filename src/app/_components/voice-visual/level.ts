@@ -1,26 +1,38 @@
-// How loud the voice the visual follows is right now, 0 to 1: the microphone while
-// listening, Ramble's own speech while speaking. audio.ts plugs a source in and out.
+// How loud the voice the visual follows is right now: the microphone while listening,
+// Ramble's own speech while speaking. audio.ts plugs a source in and out.
 //
-// The level adapts to the input instead of using a fixed scale: it tracks the room's
-// noise floor and a running peak, both in decibels, and places each moment between
-// them. A quiet headset and a loud built-in mic both reach the top on speech, and the
-// room's own hiss stays at the bottom.
+// Both readings start from the room's noise floor, tracked in decibels, so the room's
+// own hiss stays at the bottom. They differ in the top:
+// - `pulse` places each moment between the floor and a running peak. A quiet headset
+//   and a loud built-in mic both reach 1 on every syllable, so the particles move.
+// - `loud` is the decibels above the floor on a fixed scale, never normalised, so a
+//   raised voice reads higher than a soft one. The ring swells and brightens with it.
 
-let source: (() => number) | null = null;
+/** The voice right now, each part 0..1. */
+export type Level = {
+  /** Syllables against the voice's own range: drives the particles' movement. */
+  pulse: number;
+  /** How loud, on a fixed scale above the floor: drives the swell and brightness. */
+  loud: number;
+};
+
+export const SILENT: Level = { pulse: 0, loud: 0 };
+
+let source: (() => Level) | null = null;
 
 /** Sets what the visual listens to. */
-export function setLevelSource(next: () => number) {
+export function setLevelSource(next: () => Level) {
   source = next;
 }
 
 /** Unplugs `from`, if it is still the one plugged in. */
-export function clearLevelSource(from: () => number) {
+export function clearLevelSource(from: () => Level) {
   if (source === from) source = null;
 }
 
-/** The current level, 0 when no source is set. */
-export function readLevel(): number {
-  return source ? source() : 0;
+/** The current level, silent when no source is set. */
+export function readLevel(): Level {
+  return source ? source() : SILENT;
 }
 
 /** Root-mean-square loudness of a block of samples. */
@@ -35,6 +47,8 @@ export function rmsOf(samples: Float32Array): number {
 const DEAD_RMS = 1e-4;
 /** How far above the floor a sound must be before it counts at all, in dB. */
 const GATE_DB = 6;
+/** `loud` reaches 1 this far above the floor, in dB: a raised voice close to the mic. */
+const LOUD_TOP_DB = 40;
 /** The top of the range never sits closer than this to the floor, so a quiet room's hiss
  *  can't be stretched to the full range. */
 const MIN_SPAN_DB = 22;
@@ -46,10 +60,11 @@ const FLOOR_RISE_DB_S = 3;
 const PEAK_FALL_DB_S = 4;
 
 const db = (rms: number) => 20 * Math.log10(rms);
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 
 type Meter = {
-  /** Feeds the latest RMS, `dt` seconds after the last; returns the level 0..1. */
-  next(rms: number, dt: number): number;
+  /** Feeds the latest RMS, `dt` seconds after the last; returns the level. */
+  next(rms: number, dt: number): Level;
 };
 
 /** An adaptive level: learns the floor and peak of whatever input it is fed. */
@@ -58,7 +73,7 @@ export function adaptiveLevel(): Meter {
   let peak = 0;
   return {
     next(rms, dt) {
-      if (rms < DEAD_RMS) return 0;
+      if (rms < DEAD_RMS) return SILENT;
       const now = db(rms);
       if (floor === null) {
         // The first sound may be noise or a word, so it is only the loudest heard yet.
@@ -66,7 +81,7 @@ export function adaptiveLevel(): Meter {
         // stays the top; a guess above it would hold quiet speech at half for seconds.
         floor = now;
         peak = now;
-        return 0;
+        return SILENT;
       }
       if (now < floor)
         floor += (now - floor) * (1 - Math.exp(-dt / FLOOR_FALL_S));
@@ -75,8 +90,11 @@ export function adaptiveLevel(): Meter {
       // the span applies here, not to the stored peak, so a floor still sitting on a
       // first word can't lift the peak above it
       const top = Math.max(peak, floor + MIN_SPAN_DB);
-      const level = (now - floor - GATE_DB) / (top - floor - GATE_DB);
-      return Math.min(1, Math.max(0, level));
+      const above = now - floor - GATE_DB;
+      return {
+        pulse: clamp01(above / (top - floor - GATE_DB)),
+        loud: clamp01(above / (LOUD_TOP_DB - GATE_DB)),
+      };
     },
   };
 }
@@ -86,10 +104,10 @@ export function adaptiveLevel(): Meter {
 export function analyserLevel(
   analyser: AnalyserNode,
   meter: Meter = adaptiveLevel(),
-): () => number {
+): () => Level {
   const samples = new Float32Array(analyser.fftSize);
   let last: number | null = null;
-  let level = 0;
+  let level = SILENT;
   return () => {
     const now = performance.now();
     if (last !== null && now - last < 4) return level; // read twice in one frame
@@ -103,18 +121,18 @@ export function analyserLevel(
 
 /** After this long with no voice since listening started, the screen asks to check the mic. */
 export const HINT_AFTER_MS = 2000;
-/** A level at or above this counts as a voice arriving. */
+/** A pulse at or above this counts as a voice arriving. */
 const VOICED = 0.2;
 
 export type Hint = { quietMs: number; heard: boolean };
 
 export const startHint = (): Hint => ({ quietMs: 0, heard: false });
 
-/** Steps the hint on by `dtMs` given the level now. Once a voice has been heard it stays
+/** Steps the hint on by `dtMs` given the pulse now. Once a voice has been heard it stays
  *  heard: a pause mid-ramble is not a microphone problem. */
-export function stepHint(hint: Hint, level: number, dtMs: number): Hint {
+export function stepHint(hint: Hint, pulse: number, dtMs: number): Hint {
   if (hint.heard) return hint;
-  if (level >= VOICED) return { quietMs: 0, heard: true };
+  if (pulse >= VOICED) return { quietMs: 0, heard: true };
   return { quietMs: hint.quietMs + dtMs, heard: false };
 }
 

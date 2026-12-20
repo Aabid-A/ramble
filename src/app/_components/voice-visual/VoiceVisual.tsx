@@ -93,7 +93,7 @@ export function VoiceVisual({
   useEffect(() => {
     const el = host.current;
     if (!el || (state !== "listening" && state !== "speaking")) return;
-    let form = formFor(state, 0);
+    let form = formFor(state);
     let frame = 0;
     let last = 0;
     const tick = (now: number) => {

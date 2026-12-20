@@ -204,8 +204,8 @@ export async function startRecording(
     const now = performance.now();
     if (sample() > SILENT_RMS) lastSound = now;
     else if (now - lastSound > SILENCE_GUARD_MS) onSilence();
-    // only the adaptive level counts as a voice: a steady fan or one click is not one
-    hint = stepHint(hint, level(), now - lastTick);
+    // only the pulse counts as a voice: a steady fan or one click is not one
+    hint = stepHint(hint, level().pulse, now - lastTick);
     lastTick = now;
     if (showHint(hint) !== hinting) onHint((hinting = !hinting));
   }, 100);

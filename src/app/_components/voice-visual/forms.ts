@@ -1,6 +1,8 @@
 // The four forms of the ring and how it eases between them. Pure, so it is tested
 // without a GPU; scene.ts feeds the result to the shader as uniforms.
 
+import { SILENT, type Level } from "./level";
+
 export type VisualState = "idle" | "listening" | "thinking" | "speaking";
 
 /** What the shader draws. */
@@ -15,25 +17,28 @@ export type Form = {
   think: number;
   /** How fast the ring's own time runs; 0 is still. */
   pace: number;
-  /** How loud the voice is right now: the ring swells and brightens with it, for the
-   *  owner's voice and Ramble's alike. The one cue left under reduced motion. */
+  /** How loud the voice is right now, on a fixed scale: the ring swells and brightens
+   *  with it, for the owner's voice and Ramble's alike. The one cue left under reduced
+   *  motion. */
   glow: number;
 };
 
 /** Orange ember left in the ring when nobody is being heard (direction A). */
 export const EMBER = 0.28;
 
-/** The form each state settles to, given the voice level 0..1 it follows. */
-export function formFor(state: VisualState, level: number): Form {
+/** The form each state settles to, given the voice it follows: its pulse moves the
+ *  particles, its loudness swells and brightens the ring. */
+export function formFor(state: VisualState, level: Level = SILENT): Form {
+  const { pulse, loud } = level;
   switch (state) {
     case "listening":
       return {
-        amp: 0.06 + 0.55 * level,
+        amp: 0.06 + 0.55 * pulse,
         heat: 1,
         speak: 0,
         think: 0,
         pace: 1,
-        glow: level,
+        glow: loud,
       };
     case "thinking":
       return { amp: 0.02, heat: EMBER, speak: 0, think: 1, pace: 0.7, glow: 0 };
@@ -41,10 +46,10 @@ export function formFor(state: VisualState, level: number): Form {
       return {
         amp: 0.02,
         heat: EMBER,
-        speak: 0.2 + 0.8 * level,
+        speak: 0.2 + 0.8 * pulse,
         think: 0,
         pace: 1,
-        glow: level,
+        glow: loud,
       };
     default:
       return { amp: 0.02, heat: EMBER, speak: 0, think: 0, pace: 0, glow: 0 };
