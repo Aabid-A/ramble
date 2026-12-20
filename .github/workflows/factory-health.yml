@@ -34,6 +34,25 @@ jobs:
         if: hashFiles('.python-version') != ''
         with:
           python-version-file: .python-version
+      # The full check runs the UI suite, which needs the same browser checks.yml installs
+      - name: Cache npm downloads
+        if: hashFiles('package-lock.json') != ''
+        uses: actions/cache@v4
+        with:
+          path: ~/.npm/_cacache
+          key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      - name: Cache Playwright browsers
+        if: hashFiles('package-lock.json') != ''
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('package-lock.json') }}
+      # npm ci first so npx uses the locked Playwright version
+      - name: Install Playwright browser
+        if: hashFiles('package-lock.json') != ''
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
       - name: Check the default branch and investigate failures
         env:
           GH_TOKEN: ${{ github.token }}
