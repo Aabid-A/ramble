@@ -1,5 +1,11 @@
 // Ramble's voice out (one sentence at a time from /api/speech) and the owner's
 // voice in (tap to start, tap to stop, with a guard for a forgotten tap).
+import {
+  analyserLevel,
+  clearLevelSource,
+  setLevelSource,
+} from "../voice-visual/level";
+
 import { ApiError } from "./api";
 
 /** Only ends a forgotten tap; a long ramble with pauses is fine. */
@@ -13,14 +19,48 @@ export type Speaker = {
   stop(): void;
 };
 
+/** Waits this long for the audio graph to run; past it the speech plays unmetered. */
+const RESUME_MS = 150;
+
 export function createSpeaker(): Speaker {
   let abort: AbortController | null = null;
   let audio: HTMLAudioElement | null = null;
   let settle: ((done: boolean) => void) | null = null;
+  let context: AudioContext | null = null;
+  let meter: (() => void) | null = null;
+
+  /** Routes the speech through an analyser so the voice visual moves with it. Only once the
+   *  graph runs: a suspended graph would silence the speech instead. */
+  const metered = async (el: HTMLAudioElement) => {
+    try {
+      context ??= new AudioContext();
+      const ctx = context;
+      await Promise.race([
+        ctx.resume(),
+        new Promise((r) => setTimeout(r, RESUME_MS)),
+      ]);
+      if (ctx.state !== "running") return;
+      const source = ctx.createMediaElementSource(el);
+      const analyser = ctx.createAnalyser();
+      source.connect(analyser);
+      analyser.connect(ctx.destination);
+      const level = analyserLevel(analyser);
+      setLevelSource(level);
+      meter = () => {
+        clearLevelSource(level);
+        source.disconnect();
+        analyser.disconnect();
+      };
+    } catch {
+      meter = null; // no Web Audio: the speech still plays and the ring keeps its resting waves
+    }
+  };
 
   const finish = (done: boolean) => {
     const s = settle;
     settle = null;
+    meter?.();
+    meter = null;
     audio?.pause();
     if (audio?.src) URL.revokeObjectURL(audio.src);
     audio = null;
@@ -52,9 +92,16 @@ export function createSpeaker(): Speaker {
       }
       const blob = await response.blob();
       if (controller.signal.aborted) return false;
+      const el = new Audio(URL.createObjectURL(blob));
+      await metered(el);
+      if (controller.signal.aborted) {
+        meter?.();
+        meter = null;
+        URL.revokeObjectURL(el.src);
+        return false;
+      }
       return new Promise<boolean>((resolve) => {
         settle = resolve;
-        const el = new Audio(URL.createObjectURL(blob));
         audio = el;
         el.onended = () => finish(true);
         el.onerror = () => finish(true);
@@ -96,6 +143,8 @@ export async function startRecording(
   const context = new AudioContext();
   const analyser = context.createAnalyser();
   context.createMediaStreamSource(stream).connect(analyser);
+  const level = analyserLevel(analyser);
+  setLevelSource(level); // the voice visual stirs with the microphone
   const samples = new Float32Array(analyser.fftSize);
   let lastSound = performance.now();
   const timer = window.setInterval(() => {
@@ -108,6 +157,7 @@ export async function startRecording(
   }, CHECK_MS);
 
   const release = () => {
+    clearLevelSource(level);
     window.clearInterval(timer);
     void context.close();
     stream.getTracks().forEach((t) => t.stop());

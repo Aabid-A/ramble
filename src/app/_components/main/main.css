@@ -80,30 +80,6 @@
   gap: var(--space-6);
 }
 
-.ms-visual {
-  place-self: center;
-  width: min(
-    100%,
-    520px
-  ); /* ui-lint-ignore: the still is 520px wide; the Orbit direction sizes the ring by it */
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-full);
-  background: none;
-  cursor: pointer;
-}
-.ms-visual img {
-  display: block;
-  width: 100%;
-  height: auto;
-  mask-image: radial-gradient(closest-side, var(--ink) 80%, transparent);
-  transition: filter var(--duration-base) var(--ease-out);
-}
-/* Orange means "you're being heard", and only that */
-.ms-visual[aria-pressed="true"] img {
-  filter: sepia(1) saturate(4) hue-rotate(-18deg) brightness(0.95);
-}
-
 .ms-controls {
   display: grid;
   gap: var(--space-4);
@@ -363,15 +339,8 @@
   color: var(--ink);
 }
 .ms-rail-toggle:active,
-.ms-draft-actions button:active,
-.ms-visual:active {
+.ms-draft-actions button:active {
   transform: scale(var(--press-scale));
-}
-.ms-visual {
-  transition: transform var(--duration-fast) var(--ease-out);
-}
-.ms-visual:not([aria-pressed="true"]):hover img {
-  filter: brightness(1.15);
 }
 .ms-part h2 {
   font-weight: var(--weight-body);
