@@ -84,12 +84,15 @@
   filter: brightness(1.15);
 }
 
-/* The pause control sits in the ring's empty corner, out of the flow: stops the live ring
-   (and any CSS animation) where it stands. */
+/* The pause control stops the live ring (and any CSS animation) where it stands. On a
+   narrow screen the ring fills the column and its corner isn't empty, so the control sits
+   under the canvas, right-aligned: the top margin is the canvas's 6% room below the still
+   (a % margin is of the width, so 6% of the height is 6% × 383/520). From 768px the
+   ring's corner is empty and the control sits there, out of the flow. */
 .vv-pause {
-  position: absolute;
-  right: 0;
-  bottom: 0;
+  display: block;
+  width: fit-content;
+  margin: calc(6% * 383 / 520) 0 0 auto;
   min-height: var(--target);
   padding: 0 var(--space-2);
   border: 0;
@@ -105,6 +108,14 @@
 }
 .vv-pause:active {
   transform: scale(var(--press-scale));
+}
+@media (min-width: 768px) {
+  .vv-pause {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+  }
 }
 
 /* The stage hologram: words over the broken ring, never over the controls. Text sits on
