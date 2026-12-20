@@ -2,12 +2,12 @@ import { NUMBER_HOMOPHONES, NUMBER_WORDS } from "@/lib/spoken-numbers";
 
 import { resolveRepo } from "./repo-names";
 import type {
-  BareKind,
   Command,
   ParseContext,
   ParseResult,
   Target,
 } from "./types";
+import { ANSWER_VERBS, BARE } from "./words";
 
 export const DIDNT_GET_THAT = "I didn't get that. Say next, repeat, or reply.";
 
@@ -18,30 +18,6 @@ const NUMH = `(?:${NUM}|${Object.keys(NUMBER_HOMOPHONES).join("|")})`;
 const NUM_LIST = `${NUMH}(?:\\s*,?\\s*(?:and\\s+)?${NUM})*`;
 // "that", "number 3", "item 3", "the radar one". Lazy so a colon after it ends it.
 const TARGET = `(?:that|this|it|(?:number|item|#)\\s*${NUMH}|the\\s+.+?\\s+one)`;
-
-const BARE: Record<string, BareKind> = {
-  next: "next",
-  "next item": "next",
-  repeat: "repeat",
-  "repeat that": "repeat",
-  "say that again": "repeat",
-  stop: "stop",
-  "that's enough": "enough",
-  "that is enough": "enough",
-  yes: "yes",
-  yeah: "yes",
-  yep: "yes",
-  "yes please": "yes",
-  no: "no",
-  nope: "no",
-  cancel: "cancel",
-  "file them": "file-all",
-  "forget that": "forget",
-  "history off": "history-off",
-  "history on": "history-on",
-  "try again": "try-again",
-  "focus off": "focus-off",
-};
 
 const toNumber = (token: string): number =>
   /^\d+$/.test(token)
@@ -130,7 +106,7 @@ function matchCommand(heard: string, repo: RepoOf): Command | null {
   }
 
   const answer = new RegExp(
-    `^(reply|revise|unblock)(?:\\s+(?:to|on)\\s+(${TARGET}))?\\s*[:,]\\s*(.+)$`,
+    `^(${ANSWER_VERBS.join("|")})(?:\\s+(?:to|on)\\s+(${TARGET}))?\\s*[:,]\\s*(.+)$`,
     "i",
   ).exec(heard);
   if (answer?.[1] && answer[3]) {
