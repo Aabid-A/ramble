@@ -1,9 +1,14 @@
 // Ramble's voice out (one sentence at a time from /api/speech) and the owner's
 // voice in (tap to start, tap to stop, with a guard for a forgotten tap).
 import {
+  adaptiveLevel,
   analyserLevel,
   clearLevelSource,
+  rmsOf,
   setLevelSource,
+  showHint,
+  startHint,
+  stepHint,
 } from "../voice-visual/level";
 
 import { ApiError } from "./api";
@@ -27,6 +32,8 @@ export function createSpeaker(): Speaker {
   let settle: ((done: boolean) => void) | null = null;
   let context: AudioContext | null = null;
   let meter: (() => void) | null = null;
+  /** One level for the whole speech, so each sentence starts from what the last learned. */
+  const voice = adaptiveLevel();
 
   /** Routes the speech through an analyser so the voice visual moves with it. Only once the
    *  graph runs: a suspended graph would silence the speech instead. */
@@ -43,7 +50,7 @@ export function createSpeaker(): Speaker {
       const analyser = ctx.createAnalyser();
       source.connect(analyser);
       analyser.connect(ctx.destination);
-      const level = analyserLevel(analyser);
+      const level = analyserLevel(analyser, voice);
       setLevelSource(level);
       meter = () => {
         clearLevelSource(level);
@@ -159,8 +166,14 @@ export function releaseMicrophone(): void {
   void was?.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
 }
 
+/**
+ * Starts recording the owner. `onSilence` ends a forgotten tap; `onHint` says whether
+ * "Can't hear you yet" should show: true once the input has stayed near silent for 2 s
+ * from the start, false as soon as a voice arrives and when the recording ends.
+ */
 export async function startRecording(
   onSilence: () => void,
+  onHint: (show: boolean) => void,
 ): Promise<Recording> {
   const stream = await microphone();
   const recorder = new MediaRecorder(stream);
@@ -180,19 +193,25 @@ export async function startRecording(
   let loudest = 0;
   const sample = () => {
     analyser.getFloatTimeDomainData(samples);
-    let sum = 0;
-    for (const s of samples) sum += s * s;
-    const rms = Math.sqrt(sum / samples.length);
+    const rms = rmsOf(samples);
     loudest = Math.max(loudest, rms);
     return rms;
   };
+  let hint = startHint();
+  let hinting = false;
+  let lastTick = performance.now();
   const timer = window.setInterval(() => {
     const now = performance.now();
     if (sample() > SILENT_RMS) lastSound = now;
     else if (now - lastSound > SILENCE_GUARD_MS) onSilence();
+    // only the pulse counts as a voice: a steady fan or one click is not one
+    hint = stepHint(hint, level().pulse, now - lastTick);
+    lastTick = now;
+    if (showHint(hint) !== hinting) onHint((hinting = !hinting));
   }, 100);
 
   const release = () => {
+    if (hinting) onHint((hinting = false));
     clearLevelSource(level);
     window.clearInterval(timer);
     void context.close(); // the stream stays open for the next tap

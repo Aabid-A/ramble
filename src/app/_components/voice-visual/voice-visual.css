@@ -4,8 +4,10 @@
 .vv-wrap {
   position: relative;
   place-self: center;
+  /* The canvas is 1.12 times this wide (6% room each side for the swell, below), so on a
+     narrow screen the visual gives up that much width and the canvas stays in the column. */
   width: min(
-    100%,
+    100% / 1.12,
     520px
   ); /* ui-lint-ignore: the still is 520px wide; the Orbit direction sizes the ring by it */
 }
@@ -39,10 +41,17 @@
     opacity var(--duration-base) var(--ease-out),
     filter var(--duration-base) var(--ease-out);
 }
+/* The canvas reaches 6% past the still on every side, so the ring swelling 10% with a loud
+   voice never meets its edge. The scene sizes the ring by the host, so the ring still lands
+   on the still. It takes no pointer: the button stays the size it looks. */
 .vv-host canvas {
+  --vv-room: 6%;
   position: absolute;
-  inset: 0;
+  inset: calc(-1 * var(--vv-room));
+  width: calc(100% + 2 * var(--vv-room));
+  height: calc(100% + 2 * var(--vv-room));
   opacity: 0;
+  pointer-events: none;
 }
 .vv-host[data-scene-ready] canvas {
   opacity: 1;
@@ -52,27 +61,38 @@
 }
 
 /* The still's own forms, for reduced motion and wherever WebGL can't run.
-   Orange means "you're being heard", and only that. */
+   Orange means "you're being heard", and only that. --vv-glow (0..1, set by
+   VoiceVisual) brightens it with the voice, the one cue that doesn't move. */
 .vv[data-state="listening"] img {
-  filter: sepia(1) saturate(4) hue-rotate(-18deg) brightness(0.95);
+  filter: sepia(1) saturate(4) hue-rotate(-18deg)
+    brightness(calc(0.95 + 0.35 * var(--vv-glow, 0)));
 }
 .vv[data-state="thinking"] img {
   filter: brightness(0.7);
 }
 .vv[data-state="speaking"] img {
-  filter: brightness(1.2);
+  filter: brightness(calc(1.2 + 0.2 * var(--vv-glow, 0)));
+}
+/* VoiceVisual already eases --vv-glow every frame. A filter transition on top would
+   restart each frame and blur the syllable pulses, so these two states have none. */
+.vv[data-state="listening"] img,
+.vv[data-state="speaking"] img {
+  transition: opacity var(--duration-base) var(--ease-out);
 }
 .vv[data-state="idle"]:hover img,
 .vv[data-state="idle"]:hover canvas {
   filter: brightness(1.15);
 }
 
-/* The pause control sits in the ring's empty corner, out of the flow: stops the live ring
-   (and any CSS animation) where it stands. */
+/* The pause control stops the live ring (and any CSS animation) where it stands. On a
+   narrow screen the ring fills the column and its corner isn't empty, so the control sits
+   under the canvas, right-aligned: the top margin is the canvas's 6% room below the still
+   (a % margin is of the width, so 6% of the height is 6% × 383/520). From 768px the
+   ring's corner is empty and the control sits there, out of the flow. */
 .vv-pause {
-  position: absolute;
-  right: 0;
-  bottom: 0;
+  display: block;
+  width: fit-content;
+  margin: calc(6% * 383 / 520) 0 0 auto;
   min-height: var(--target);
   padding: 0 var(--space-2);
   border: 0;
@@ -88,6 +108,14 @@
 }
 .vv-pause:active {
   transform: scale(var(--press-scale));
+}
+@media (min-width: 768px) {
+  .vv-pause {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    margin: 0;
+  }
 }
 
 /* The stage hologram: words over the broken ring, never over the controls. Text sits on
