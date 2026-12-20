@@ -11,7 +11,6 @@ import { ApiError } from "./api";
 /** Only ends a forgotten tap; a long ramble with pauses is fine. */
 export const SILENCE_GUARD_MS = 30_000;
 const SILENT_RMS = 0.01;
-const CHECK_MS = 250;
 
 export type Speaker = {
   /** Resolves true once spoken, false if stopped first. Throws when speech fails. */
@@ -117,23 +116,53 @@ export function createSpeaker(): Speaker {
 }
 
 export type Recording = {
-  /** Stops and returns what was recorded. */
-  stop(): Promise<Blob>;
+  /** Stops and returns what was recorded, and whether anything but near silence came in. */
+  stop(): Promise<{ blob: Blob; heard: boolean }>;
   cancel(): void;
 };
 
 /** Thrown when the browser won't give Ramble the microphone. */
 export class NoMicrophone extends Error {}
 
+/** Below this the whole recording counts as no sound at all. */
+const BARELY_RMS = 0.003;
+
+// The microphone stream stays open between taps, so the first word after a tap
+// isn't lost to the microphone waking up. It is let go by releaseMicrophone().
+let open: Promise<MediaStream> | null = null;
+
+function microphone(): Promise<MediaStream> {
+  const live = open;
+  if (live) {
+    return live.then((s) =>
+      s.getAudioTracks().some((t) => t.readyState === "live")
+        ? s
+        : ((open = null), microphone()),
+    );
+  }
+  const asked = navigator.mediaDevices
+    .getUserMedia({ audio: true })
+    .catch(() => {
+      throw new NoMicrophone();
+    });
+  open = asked;
+  asked.catch(() => {
+    if (open === asked) open = null;
+  });
+  return asked;
+}
+
+/** Lets the microphone go: on Esc, when the page is hidden, and on leaving. */
+export function releaseMicrophone(): void {
+  const was = open;
+  open = null;
+  void was?.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
+}
+
 export async function startRecording(
   onSilence: () => void,
 ): Promise<Recording> {
-  let stream: MediaStream;
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-  } catch {
-    throw new NoMicrophone();
-  }
+  const stream = await microphone();
   const recorder = new MediaRecorder(stream);
   const chunks: Blob[] = [];
   recorder.ondataavailable = (e) => {
@@ -148,28 +177,37 @@ export async function startRecording(
   setLevelSource(level); // the voice visual stirs with the microphone
   const samples = new Float32Array(analyser.fftSize);
   let lastSound = performance.now();
-  const timer = window.setInterval(() => {
+  let loudest = 0;
+  const sample = () => {
     analyser.getFloatTimeDomainData(samples);
     let sum = 0;
     for (const s of samples) sum += s * s;
+    const rms = Math.sqrt(sum / samples.length);
+    loudest = Math.max(loudest, rms);
+    return rms;
+  };
+  const timer = window.setInterval(() => {
     const now = performance.now();
-    if (Math.sqrt(sum / samples.length) > SILENT_RMS) lastSound = now;
+    if (sample() > SILENT_RMS) lastSound = now;
     else if (now - lastSound > SILENCE_GUARD_MS) onSilence();
-  }, CHECK_MS);
+  }, 100);
 
   const release = () => {
     clearLevelSource(level);
     window.clearInterval(timer);
-    void context.close();
-    stream.getTracks().forEach((t) => t.stop());
+    void context.close(); // the stream stays open for the next tap
   };
 
   return {
     stop: () =>
-      new Promise<Blob>((resolve) => {
+      new Promise((resolve) => {
+        sample();
         recorder.onstop = () => {
           release();
-          resolve(new Blob(chunks, { type: recorder.mimeType }));
+          resolve({
+            blob: new Blob(chunks, { type: recorder.mimeType }),
+            heard: loudest > BARELY_RMS,
+          });
         };
         recorder.stop();
       }),

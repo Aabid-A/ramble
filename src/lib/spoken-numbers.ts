@@ -15,6 +15,14 @@ export const NUMBER_WORDS: Record<string, number> = {
   ten: 10,
 };
 
+/** What whisper writes for a number said aloud, where a number is expected. */
+export const NUMBER_HOMOPHONES: Record<string, number> = {
+  won: 1,
+  to: 2,
+  too: 2,
+  for: 4,
+};
+
 const TEENS: Record<string, number> = {
   eleven: 11,
   twelve: 12,

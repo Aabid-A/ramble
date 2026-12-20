@@ -108,6 +108,28 @@ describe("commands", () => {
     });
   });
 
+  it("reads number homophones where a number is expected, and only there", () => {
+    expect(parse("Drop to.")).toEqual({ kind: "drop", numbers: [2] });
+    expect(parse("drop number to")).toEqual({ kind: "drop", numbers: [2] });
+    expect(parse("file for")).toEqual({ kind: "file", numbers: [4] });
+    expect(parse("file won and two")).toEqual({
+      kind: "file",
+      numbers: [1, 2],
+    });
+    expect(parse("Redo to: make it slower")).toEqual({
+      kind: "redo",
+      number: 2,
+      words: "make it slower",
+    });
+    expect(parse("approve number for")).toMatchObject({
+      target: { kind: "number", n: 4 },
+    });
+    // a "to" later in a list or in a sentence stays a word
+    expect(parse("file one to three").kind).toBe("ramble");
+    expect(parse("I want to drop for a while").kind).toBe("ramble");
+    expect(parse("reply to that: yes")).toMatchObject({ kind: "reply" });
+  });
+
   it("reads watch, stop watching, mute and focus with repo names", () => {
     expect(parse("watch radar")).toEqual({ kind: "watch", repo: radar });
     expect(parse("Watch the radar repo.")).toEqual({
