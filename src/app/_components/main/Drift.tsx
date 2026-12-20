@@ -6,8 +6,11 @@
 // they are not shown.
 import { useEffect, useRef } from "react";
 
-/** Which motes glow orange like the visual; the rest are warm white. */
-const WARM = [true, false, false, true, false, true, false];
+/**
+ * How many motes there are. main.css has one `.ms-mote:nth-child(n)` rule for
+ * each, which places it and picks its colour: change both together.
+ */
+export const MOTES = 7;
 
 export function Drift() {
   const layer = useRef<HTMLDivElement>(null);
@@ -28,8 +31,8 @@ export function Drift() {
       data-motion="ambient"
       aria-hidden="true"
     >
-      {WARM.map((warm, i) => (
-        <span key={i} className={warm ? "ms-mote ms-mote-warm" : "ms-mote"} />
+      {Array.from({ length: MOTES }, (_, i) => (
+        <span key={i} className="ms-mote" />
       ))}
     </div>
   );

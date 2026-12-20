@@ -55,8 +55,11 @@
 /* The drift: seven dust motes behind the main screen, under 10% opacity, in the voice
    visual's two colours, kept to the edges and corners away from the visual. Each has a
    place (% of the screen), how far one pass carries it, a size (x --space-1), a pass
-   length (x --duration-drift) and where in its pass it starts. The one ambient loop (data-motion="ambient"); it holds still while
-   the tab is hidden and when motion is paused, and is not shown under reduced motion. */
+   length (x --duration-drift), where in its pass it starts, and for the warm ones the
+   visual's orange at a little more opacity. Drift.tsx renders MOTES spans, one per
+   nth-child rule (Drift.test.ts checks). The one ambient loop (data-motion="ambient");
+   it holds still while the tab is hidden and when motion is paused, and is not shown
+   under reduced motion. */
 @keyframes ms-mote {
   to {
     translate: var(--mote-to);
@@ -74,8 +77,8 @@
   width: calc(var(--space-1) * var(--mote-size));
   height: calc(var(--space-1) * var(--mote-size));
   border-radius: var(--radius-full);
-  background: var(--ink);
-  opacity: 0.06;
+  background: var(--mote-colour, var(--ink));
+  opacity: var(--mote-opacity, 0.06);
   animation: ms-mote calc(var(--duration-drift) * var(--mote-pass))
     var(--ease-in-out)
     calc(var(--duration-drift) * var(--mote-pass) * var(--mote-start) * -1)
@@ -88,6 +91,8 @@
   --mote-size: 0.75;
   --mote-pass: 1;
   --mote-start: 0.1;
+  --mote-colour: var(--accent);
+  --mote-opacity: 0.09;
 }
 .ms-mote:nth-child(2) {
   left: 16%;
@@ -112,6 +117,8 @@
   --mote-size: 0.75;
   --mote-pass: 1.4;
   --mote-start: 0.8;
+  --mote-colour: var(--accent);
+  --mote-opacity: 0.09;
 }
 .ms-mote:nth-child(5) {
   left: 84%;
@@ -128,6 +135,8 @@
   --mote-size: 1;
   --mote-pass: 1.25;
   --mote-start: 0.5;
+  --mote-colour: var(--accent);
+  --mote-opacity: 0.09;
 }
 .ms-mote:nth-child(7) {
   left: 48%;
@@ -136,10 +145,6 @@
   --mote-size: 0.5;
   --mote-pass: 1.5;
   --mote-start: 0.9;
-}
-.ms-mote-warm {
-  background: var(--accent);
-  opacity: 0.09;
 }
 .ms-drift[data-held] .ms-mote {
   animation-play-state: paused;
