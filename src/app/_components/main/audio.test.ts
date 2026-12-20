@@ -196,6 +196,60 @@ describe("live text while recording", () => {
   });
 });
 
+describe("live text's slow pass", () => {
+  it("pauses live text for the recording, and the final recording still comes whole", async () => {
+    const sent: number[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url === "/api/transcribe?live=1") sent.push(performance.now());
+        const answer = {
+          ok: true,
+          json: () => Promise.resolve({ text: "hi" }),
+        };
+        // every live pass takes 1.6 s, past the 1.5 s limit
+        return new Promise((resolve) =>
+          setTimeout(() => resolve(answer), 1600),
+        );
+      }),
+    );
+    const stops: unknown[] = [];
+    const recording = await startRecording(
+      () => {},
+      () => {},
+      { onWords: () => {}, onStop: (why) => stops.push(why) },
+    );
+    FakeRecorder.last!.ondataavailable!({ data: new Blob(["a"]) });
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(sent).toHaveLength(1);
+    expect(stops).toEqual([{ reason: "slow", ms: 1600 }]);
+
+    FakeRecorder.last!.ondataavailable!({ data: new Blob(["bc"]) });
+    const { blob } = await recording.stop();
+    expect(blob.size).toBe(3); // every chunk, for the final pass
+    expect(sent).toHaveLength(1);
+  });
+
+  it("sends no live pass when live text is off", async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        urls.push(url);
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+      }),
+    );
+    const recording = await startRecording(
+      () => {},
+      () => {},
+    );
+    FakeRecorder.last!.ondataavailable!({ data: new Blob(["a"]) });
+    await vi.advanceTimersByTimeAsync(5000);
+    await recording.stop();
+    expect(urls.filter((u) => u.includes("live=1"))).toEqual([]);
+  });
+});
+
 describe("Ramble's speech against the microphone", () => {
   const FRAME_MS = 16;
   /** Syllables 180 ms on, 120 ms off at `voice` RMS, with `gap` between them. */

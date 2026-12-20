@@ -1,6 +1,9 @@
 // Ramble's voice out (one sentence at a time from /api/speech) and the owner's
 // voice in (tap to start, tap to stop, with a guard for a forgotten tap).
-import { startLiveText } from "@/lib/transcription/partial";
+import {
+  startLiveText,
+  type LiveTextSettings,
+} from "@/lib/transcription/partial";
 
 import {
   analyserLevel,
@@ -266,16 +269,21 @@ export function releaseMicrophone(): void {
   void was?.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => {});
 }
 
+/** The one failed live pass no later pass gets past: the small model is missing. */
+const liveModelMissing = (error: unknown) =>
+  error instanceof ApiError && error.code === "no-live-model";
+
 /**
  * Starts listening to the owner's ramble. `onSilence` ends a forgotten tap; `onHint` says
  * whether "Can't hear you yet" should show: true once no voice has come in for 2 s from
  * the start, false as soon as a voice arrives and when listening ends. `live` gets the
- * words heard so far, about once a second, until listening ends.
+ * words heard so far, about once a second, until listening ends; without it no live
+ * pass is sent.
  */
 export async function startRecording(
   onSilence: () => void,
   onHint: (show: boolean) => void,
-  live?: Omit<Parameters<typeof startLiveText>[0], "pass">,
+  live?: Omit<LiveTextSettings, "pass" | "stopsOn">,
 ): Promise<Recording> {
   const stream = await microphone();
   const recorder = new MediaRecorder(stream);
@@ -289,6 +297,7 @@ export async function startRecording(
     live &&
     startLiveText({
       ...live,
+      stopsOn: liveModelMissing,
       pass: () =>
         chunks.length === 0
           ? Promise.resolve(null)

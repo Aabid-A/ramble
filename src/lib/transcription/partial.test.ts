@@ -1,5 +1,5 @@
 // The live text scheduler with a fake transcriber on a fake clock: one pass at a
-// time, about once a second, stopping for good after a slow or failed pass.
+// time, about once a second, stopping for good after a slow pass or a missing model.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { startLiveText, type LiveTextStop, type LiveWords } from "./partial";
@@ -27,16 +27,22 @@ function fakeTranscriber(
   return { pass, seen };
 }
 
+/** The failure no later pass gets past, as the page sees a missing model. */
+const noModel = new Error("no model");
+
 function live(pass: () => Promise<string | null>) {
   const words: LiveWords[] = [];
   const stops: LiveTextStop[] = [];
+  const misses: unknown[] = [];
   const t0 = performance.now();
   const handle = startLiveText({
     pass,
     onWords: (w) => words.push(w),
+    stopsOn: (error) => error === noModel,
+    onMiss: (error) => misses.push(error),
     onStop: (why) => stops.push(why),
   });
-  return { words, stops, handle, t0 };
+  return { words, stops, misses, handle, t0 };
 }
 
 beforeEach(() => {
@@ -89,16 +95,36 @@ describe("startLiveText", () => {
     expect(words.at(-1)?.words).toEqual(["one", "two"]);
   });
 
-  it("stops after a failed pass, and says why once", async () => {
+  it("stops when the model is missing, and says why once", async () => {
     let n = 0;
-    const failure = new Error("no model");
     const { words, stops } = live(() =>
-      n++ === 0 ? Promise.resolve("hello") : Promise.reject(failure),
+      n++ === 0 ? Promise.resolve("hello") : Promise.reject(noModel),
     );
     await vi.advanceTimersByTimeAsync(10_000);
     expect(n).toBe(2);
     expect(words).toHaveLength(1);
-    expect(stops).toEqual([{ reason: "failed", error: failure }]);
+    expect(stops).toEqual([{ reason: "failed", error: noModel }]);
+  });
+
+  it("tries again on the next beat after a busy or failed pass", async () => {
+    // the server is still finishing the last recording's pass, then whisper trips once
+    const busy = new Error("live-busy");
+    const broke = new Error("whisper-failed");
+    const answers = [busy, broke, "hello", "hello there"];
+    let n = 0;
+    const { words, stops, misses, handle } = live(() => {
+      const a = answers[n++] ?? "hello there";
+      return typeof a === "string" ? Promise.resolve(a) : Promise.reject(a);
+    });
+    await vi.advanceTimersByTimeAsync(4100);
+    expect(n).toBe(4); // one a second, as if nothing failed
+    expect(misses).toEqual([busy, broke]);
+    expect(stops).toEqual([]);
+    expect(words.map((w) => w.words.join(" "))).toEqual([
+      "hello",
+      "hello there",
+    ]);
+    handle.stop();
   });
 
   it("drops a pass still running when listening stops", async () => {

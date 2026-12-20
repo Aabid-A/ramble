@@ -2,6 +2,7 @@
 // second by a small, fast model, and the newest words show under the voice visual.
 // Pure scheduling, no I/O: the browser passes in how one pass is run. Only the
 // transcription made when listening stops is used for drafting and commands.
+// (The file is named for the issue's "partials"; the code says live text.)
 
 /** The words heard so far; `sure[i]` is true when the pass before heard word i too. */
 export type LiveWords = { words: string[]; sure: boolean[] };
@@ -10,10 +11,18 @@ export type LiveWords = { words: string[]; sure: boolean[] };
 export type LiveTextStop =
   { reason: "slow"; ms: number } | { reason: "failed"; error: unknown };
 
-type LiveTextSettings = {
+export type LiveTextSettings = {
   /** Transcribes the audio so far. Null when there is no audio to send yet. */
   pass: () => Promise<string | null>;
   onWords: (words: LiveWords) => void;
+  /**
+   * True for a failure no later pass can get past, such as a missing model: live
+   * text stops. Any other failed pass (the server still busy with the last
+   * recording's pass, say) is tried again on the next beat.
+   */
+  stopsOn?: (error: unknown) => boolean;
+  /** Called for each failed pass that live text goes on after. */
+  onMiss?: (error: unknown) => void;
   /** Called once if live text stops before listening does. */
   onStop?: (why: LiveTextStop) => void;
 };
@@ -22,6 +31,14 @@ type LiveTextSettings = {
 const EVERY_MS = 1000;
 /** A pass slower than this stops live text until listening starts again. */
 const SLOW_MS = 1500;
+
+const wordsIn = (text: string) => text.split(/\s+/).filter(Boolean);
+
+/** A finished transcription as live words: every word is final, so none is dimmed. */
+export const finalWords = (text: string): LiveWords => {
+  const words = wordsIn(text);
+  return { words, sure: words.map(() => true) };
+};
 
 const bare = (word: string) =>
   word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
@@ -78,17 +95,19 @@ export function startLiveText(settings: LiveTextSettings): {
 
   const run = async () => {
     const started = performance.now();
-    let text: string | null;
+    let text: string | null = null;
     try {
       text = await settings.pass();
     } catch (error) {
-      if (!stopped) stopFor({ reason: "failed", error });
-      return;
+      if (stopped) return;
+      if (settings.stopsOn?.(error))
+        return stopFor({ reason: "failed", error });
+      settings.onMiss?.(error);
     }
     if (stopped) return;
     const ms = performance.now() - started;
     if (text !== null) {
-      const words = text.split(/\s+/).filter(Boolean);
+      const words = wordsIn(text);
       settings.onWords({ words, sure: heardTwice(previous, words) });
       previous = words;
     }
