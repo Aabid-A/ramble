@@ -538,3 +538,59 @@ test("repo strip: mute, watch again and focus, each saved at once", async ({
     { action: "focus", repo: "me/radar" },
   ]);
 });
+
+test("U after a finished update gathers a fresh one and plays it", async ({
+  page,
+}) => {
+  const f: Fakes = { spoken: [], writes: [], heard: [], rambleStream: [] };
+  await fake(page, f);
+  let gathers = 0;
+  await page.route("**/api/update", (r) => {
+    gathers++;
+    return r.fulfill({ json: update });
+  });
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
+  const opened = gathers; // dev mode may run the open effect twice
+
+  await page.keyboard.press("u");
+  await expect(page.getByText("Heard", { exact: true })).toBeVisible();
+  expect(gathers).toBe(opened); // the first play uses what was gathered on open
+
+  await page.keyboard.press("u");
+  await expect.poll(() => gathers).toBe(opened + 1);
+  await expect.poll(() => f.spoken.filter((s) => s === END).length).toBe(2);
+});
+
+test("focus change gathers the update again and the count follows", async ({
+  page,
+}) => {
+  const f: Fakes = { spoken: [], writes: [], heard: [], rambleStream: [] };
+  await fake(page, f);
+  const state = repos.map((r) => ({ ...r, muted: false }));
+  await page.route("**/api/repos**", (r) => {
+    if (r.request().method() === "POST") state[1]!.focused = true;
+    return r.fulfill({ json: { repos: state } });
+  });
+  let release = () => {};
+  const gate = new Promise<void>((res) => (release = res));
+  await page.route("**/api/update", async (r) => {
+    if (!state[1]!.focused) return r.fulfill({ json: update });
+    await gate;
+    return r.fulfill({
+      json: { ...update, countLine: "Since 07:40 yesterday: 2 need you." },
+    });
+  });
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
+
+  await page
+    .getByLabel("Watched repos")
+    .getByRole("button", { name: "Focus on radar" })
+    .click();
+  await expect(page.locator(".ms-count")).toHaveText("Checking…");
+  release();
+  await expect(page.locator(".ms-count")).toHaveText(
+    "Since 07:40 yesterday: 2 need you.",
+  );
+});
