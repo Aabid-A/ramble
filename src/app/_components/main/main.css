@@ -1,6 +1,8 @@
 /* The main screen, direction A "Orbit" (design-references/directions/29/a): the voice visual
-   leads; count line above, repo strip and stats below; stage rail on the left, drafts or the
-   update on the right (a sheet under the visual on phones). Values come from tokens.css. */
+   leads at the centre, the largest thing on the screen, with the controls centred under it;
+   count line above, repo strip and stats below; stage rail on the left. Drafts or the update
+   sit on the right from 1280px, and in a sheet under the visual below that, so the visual
+   keeps its size. Values come from tokens.css. */
 
 .ms {
   display: grid;
@@ -12,8 +14,7 @@
 /* State changes: the status line, the spoken caption, the count line, the draft cards and
    the update lines fade and rise in by --rise over --duration-slow, on the one arriving
    curve. Siblings that arrive together are --stagger apart (data-order, at most 6). Nothing
-   comes from off-screen and nothing overshoots. Reduced motion: a cross-fade in place.
-   Motion paused: content arrives at once (a frozen arrival would stay invisible). */
+   comes from off-screen and nothing overshoots. Reduced motion: a cross-fade in place. */
 @keyframes ms-arrive {
   from {
     opacity: 0;
@@ -48,9 +49,6 @@
 .ms-arrive[data-order="6"] {
   --order: 6;
 }
-[data-motion-paused] .ms-arrive {
-  animation: none;
-}
 
 /* The drift: seven dust motes behind the main screen, under 10% opacity, in the voice
    visual's two colours, kept to the edges and corners away from the visual. Each has a
@@ -58,8 +56,7 @@
    length (x --duration-drift), where in its pass it starts, and for the warm ones the
    visual's orange at a little more opacity. Drift.tsx renders MOTES spans, one per
    nth-child rule (Drift.test.ts checks). The one ambient loop (data-motion="ambient");
-   it holds still while the tab is hidden and when motion is paused, and is not shown
-   under reduced motion. */
+   it holds still while the tab is hidden, and is not shown under reduced motion. */
 @keyframes ms-mote {
   to {
     translate: var(--mote-to);
@@ -197,6 +194,7 @@
   grid-template-columns: 1fr;
   align-content: start;
   min-height: 0;
+  overflow-x: clip; /* the visual's canvas may reach into the padding, never past the screen */
 }
 
 /* Stage rail: one row on phones, a hairline column from 768px */
@@ -240,7 +238,8 @@
 .ms-controls {
   display: grid;
   gap: var(--space-4);
-  justify-items: start;
+  justify-items: center;
+  text-align: center;
 }
 .ms-display {
   display: grid;
@@ -275,6 +274,7 @@
 .ms-actions {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: var(--space-3);
 }
 .ms-button {
@@ -488,8 +488,13 @@
     grid-template-columns: auto 1fr;
     align-content: stretch;
   }
-  .ms-body:has(.ms-panel) {
-    grid-template-columns: auto 1fr minmax(0, 520px);
+  /* the rail runs the full height; a sheet of drafts or the update goes under the visual */
+  .ms-rail {
+    grid-row: 1 / span 2;
+  }
+  /* with the rail shut and nothing on the right, the visual sits at the screen's centre */
+  .ms-body:not(:has(.ms-panel)) .ms-rail:not([data-open="true"]) + .ms-main {
+    padding-inline-end: calc(var(--gutter) + var(--space-12));
   }
   .ms-rail {
     width: var(--space-12);
@@ -511,6 +516,17 @@
   }
   .ms-main {
     min-height: 0;
+  }
+}
+
+/* From 1280px drafts and the update sit beside the visual, narrow enough to leave it the
+   centre */
+@media (min-width: 1280px) {
+  .ms-body:has(.ms-panel) {
+    grid-template-columns: auto 1fr minmax(0, 440px); /* ui-lint-ignore: the side panel's width, narrower than Orbit's 520px so the visual stays the largest element */
+  }
+  .ms-rail {
+    grid-row: auto;
   }
   .ms-panel {
     border-top: 0;

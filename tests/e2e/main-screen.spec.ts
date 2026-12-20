@@ -787,23 +787,66 @@ test("drafts kept from last time arrive one after another", async ({
   expect((await arrival(page, ".ms-review-title")).name).toBe("ms-arrive");
 });
 
-test("Pause motion: new content arrives at once and the drift stops", async ({
+type Box = { x: number; y: number; width: number; height: number };
+const apart = (a: Box, b: Box) =>
+  a.x + a.width <= b.x ||
+  b.x + b.width <= a.x ||
+  a.y + a.height <= b.y ||
+  b.y + b.height <= a.y;
+const box = async (page: Page, selector: string) =>
+  (await page.locator(selector).boundingBox())!;
+
+test("the voice visual leads at the centre, and nothing can pause it", async ({
   page,
 }) => {
   const f: Fakes = { spoken: [], writes: [], heard: [], rambleStream: [] };
   await fake(page, f);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await expect(page.getByText(T0)).toBeVisible();
-  await page.getByRole("button", { name: "Pause motion" }).click();
 
-  await page.keyboard.press("Space");
-  await expect(page.locator(".ms-state")).toHaveText("Listening");
-  // a frozen arrival would leave the line at opacity 0
-  await expect(page.locator(".ms-state")).toHaveCSS("opacity", "1");
+  // Always on: no pause control, and the drift keeps running.
+  await expect(page.getByRole("button", { name: /pause/i })).toHaveCount(0);
+  await expect(page.locator("[data-motion-toggle]")).toHaveCount(0);
   await expect(page.locator(".ms-mote").first()).toHaveCSS(
     "animation-play-state",
-    "paused",
+    "running",
   );
+
+  // Centred on the screen, far bigger than the 520px still it used to be, with the
+  // controls centred under it.
+  const visual = await box(page, ".vv-wrap");
+  const controls = await box(page, ".ms-actions");
+  expect(visual.width).toBeGreaterThanOrEqual(1.5 * 520);
+  expect(Math.abs(visual.x + visual.width / 2 - 720)).toBeLessThan(4);
+  expect(visual.y + visual.height).toBeLessThanOrEqual(controls.y);
+  expect(
+    Math.abs(controls.x + controls.width / 2 - (visual.x + visual.width / 2)),
+  ).toBeLessThan(4);
+  expect(controls.y + controls.height).toBeLessThanOrEqual(900);
+
+  // With drafts on the right it keeps the middle of what's left, clear of the panel,
+  // and stays the largest thing on the screen.
+  await page.route("**/api/rambles", (r) => r.fulfill({ json: { ramble } }));
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Ready to file" }),
+  ).toBeVisible();
+  const beside = await box(page, ".vv-wrap");
+  const panel = await box(page, ".ms-panel");
+  expect(apart(beside, panel)).toBe(true);
+  expect(apart(beside, await box(page, ".ms-actions"))).toBe(true);
+  expect(beside.width).toBeGreaterThan(panel.width);
+  expect(beside.width).toBeGreaterThanOrEqual(1.4 * 520);
+
+  // At the screenshot size the drafts go under it, so it can take the column.
+  await page.setViewportSize({ width: 1061, height: 1787 });
+  const tall = await box(page, ".vv-wrap");
+  const under = await box(page, ".ms-panel");
+  const actions = await box(page, ".ms-actions");
+  expect(tall.width).toBeGreaterThanOrEqual(2 * 364);
+  expect(tall.y + tall.height).toBeLessThanOrEqual(actions.y);
+  expect(actions.y + actions.height).toBeLessThanOrEqual(under.y);
 });
 
 // Chromium's default fake microphone can be too quiet to pass the "barely heard"

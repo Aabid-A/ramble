@@ -111,8 +111,9 @@ agent-wave, the metal pills, glass buttons, stats row, serif accent and its
   scrolling back reverses it cleanly. Scrolling itself stays native.
 - **Everything but the lead comes to rest** within two seconds. At most one
   quiet ambient loop (grain, a slow drift) may sit beside the lead.
-- **Stillness on request.** Reduced motion gets a still frame, and anything
-  that moves on its own can be paused.
+- **Stillness on request.** Reduced motion gets a still frame. There is no
+  pause control: the owner chose always-on motion, with the system's Reduce
+  motion setting the only stop (2026-12-20).
 
 ### 3D and film
 

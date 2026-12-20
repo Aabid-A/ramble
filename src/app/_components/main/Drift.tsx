@@ -1,9 +1,8 @@
 "use client";
 // The faint drift behind the main screen: a few slow dust motes in the voice
 // visual's colours, the one ambient loop beside the lead. main.css places and
-// moves them; this holds them still while the tab is hidden. The pause control
-// stops them through tokens.css ([data-motion-paused]), and under reduced motion
-// they are not shown.
+// moves them; this holds them still while the tab is hidden, and under reduced
+// motion they are not shown.
 import { useEffect, useRef } from "react";
 
 /**

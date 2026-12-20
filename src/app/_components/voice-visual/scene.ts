@@ -11,9 +11,15 @@ import { atRest, ease, formFor, type Form, type VisualState } from "./forms";
 import type { Scene } from "./lifecycle";
 import { calm, leave, move, step, stirring } from "./stir";
 
-const COUNT = 14000;
+/** Fewer particles over a wider tube than the first ring: about 1.5x the spacing between
+ *  them, so the cloud reads loose and airy at rest (the owner, 2026-12-20). */
+const COUNT = 8000;
+/** The tube's half-widths, and how far a particle may sit inside or outside its surface:
+ *  the shell, not a hard skin, is what makes the edge soft. */
+const TUBE = { a: 0.35, b: 0.13, shell: 0.25 };
 
 const VERTEX = `
+const float TUBE_A = ${TUBE.a.toFixed(3)}, TUBE_B = ${TUBE.b.toFixed(3)}, SHELL = ${TUBE.shell.toFixed(3)};
 attribute vec4 aHome;   // u (round the ring), v (round the tube), j, j2: per-particle randoms
 attribute vec2 aSpark;  // j3, j4
 uniform float uT, uAmp, uSpeak, uHeat, uThink, uSpin, uTilt, uYaw, uScale, uDpr, uDens;
@@ -32,9 +38,11 @@ void main() {
   float mid = (floor(u / arc) + 0.5) * arc;
   u = mix(u, mid + (u - mid) * 0.62, uSplit);
   float tw = 1.5 * u + 0.2 * uT;
-  float a = 0.3 * (1.0 + 0.2 * sin(3.0 * u + 0.5 * uT)) * (1.0 - 0.45 * uThink);
-  float b = 0.11 * (1.0 - 0.3 * uThink);
-  float lx = a * cos(v), lz = b * sin(v);
+  float a = TUBE_A * (1.0 + 0.2 * sin(3.0 * u + 0.5 * uT)) * (1.0 - 0.45 * uThink);
+  float b = TUBE_B * (1.0 - 0.3 * uThink);
+  // each particle sits a little inside or outside the surface, so the edge is soft
+  float shell = 1.0 + SHELL * (fract(j * 7.31 + j2 * 3.17) - 0.6);
+  float lx = a * shell * cos(v), lz = b * shell * sin(v);
   float ct = cos(tw), st = sin(tw);
   float x1 = lx * ct - lz * st, z1 = lx * st + lz * ct;
   // the voice: noise along the surface normal, a few sparks thrown further
@@ -246,7 +254,7 @@ export async function build(canvas: HTMLCanvasElement): Promise<VoiceScene> {
       gl.viewport(0, 0, canvas.width, canvas.height);
       // the ring is sized by the host, so it lands on the still; the canvas around it is
       // bigger, which leaves room for the voice's swell
-      const scale = Math.min(box.width / 3.3, box.height / 2);
+      const scale = Math.min(box.width / 3.1, box.height / 1.88);
       gl.uniform1f(uni.scale, scale);
       gl.uniform1f(uni.dpr, dpr);
       gl.uniform1f(uni.dens, Math.max(0.28, Math.min(1, (scale / 160) ** 1.6)));
