@@ -45,18 +45,35 @@ export function VoiceVisual({
       return built;
     });
     invalidate.current = mounted.invalidate;
-    // the gaze camera: the ring turns slightly toward the pointer anywhere on the page
+    // the gaze camera: the ring turns slightly toward the pointer anywhere on the page;
+    // over the visual, a mouse or pen also stirs the particles (a finger never does)
     const onPointer = (e: PointerEvent) => {
-      scene.current?.look(
+      const s = scene.current;
+      if (!s) return;
+      s.look(
         (e.clientX / innerWidth) * 2 - 1,
         (e.clientY / innerHeight) * 2 - 1,
       );
+      const box = el.getBoundingClientRect();
+      const x = e.clientX - box.left;
+      const y = e.clientY - box.top;
+      const over = x >= 0 && y >= 0 && x <= box.width && y <= box.height;
+      const paused =
+        document.documentElement.hasAttribute("data-motion-paused");
+      if (over && e.pointerType !== "touch" && !paused) s.stir(x, y);
+      else s.calm();
+      mounted.invalidate();
+    };
+    const onLeave = () => {
+      scene.current?.calm();
       mounted.invalidate();
     };
     window.addEventListener("pointermove", onPointer, { passive: true });
+    document.documentElement.addEventListener("pointerleave", onLeave);
     return () => {
       alive = false;
       window.removeEventListener("pointermove", onPointer);
+      document.documentElement.removeEventListener("pointerleave", onLeave);
       mounted.destroy();
       scene.current = null;
       invalidate.current = () => {};
