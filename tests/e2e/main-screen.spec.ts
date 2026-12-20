@@ -648,11 +648,30 @@ test("live text model missing: listening works, the stage panel names the comman
     await expect.poll(now).toBeGreaterThan(from + 2200);
     expect(f.livePasses ?? 0).toBe(0); // the page knew from the open: no pass is sent
     await expect(off).toHaveText(`${LIVE_OFF.message} ${LIVE_OFF.command}`);
+    // no live text area at all, so the screen is laid out as before live text
+    const liveText = page.locator(".ms-live");
+    await expect(liveText).toHaveCount(0);
+    await page.screenshot({
+      path: ".artifacts/e2e/live-text-off-listening.png",
+    });
 
+    // while the ramble is worked on, its transcription isn't shown there either
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    await page.route("**/api/rambles", async (r) => {
+      await held;
+      return r.fallback();
+    });
     // the owner runs the command; the next listen (here, for the answer to the
     // read-back) checks again, with no reload
     f.live = ["drop the"];
     await page.keyboard.press("Space");
+    await expect(
+      page.getByRole("button", { name: /Start a ramble/ }),
+    ).toBeDisabled();
+    await expect(liveText).toHaveCount(0);
+    await page.screenshot({ path: ".artifacts/e2e/live-text-off-working.png" });
+    release();
     await expect(
       page.getByRole("heading", { name: "Ready to file" }),
     ).toBeVisible();

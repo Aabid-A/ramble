@@ -855,7 +855,10 @@ export function MainScreen() {
                 </span>
               )}
             </p>
-            {(listening || phase === "working") && <LiveText words={live} />}
+            {/* live text off: nothing here, so the screen is as it was before live text */}
+            {!liveOff && (listening || phase === "working") && (
+              <LiveText words={live} />
+            )}
             {error && (
               <p className="ms-error" role="alert">
                 {error}
