@@ -5,7 +5,13 @@ import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { expect, test, type Page, type Route } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Page,
+  type Request,
+  type Route,
+} from "@playwright/test";
 
 import { tone, wav } from "./wav";
 
@@ -101,6 +107,14 @@ type Fakes = {
   unheard?: string;
 };
 
+/** One string field of a request's JSON body, or "" when it isn't there. */
+function field(req: Request, name: string): string {
+  const body: unknown = req.postDataJSON();
+  if (typeof body !== "object" || body === null) return "";
+  const value: unknown = Object.getOwnPropertyDescriptor(body, name)?.value;
+  return typeof value === "string" ? value : "";
+}
+
 async function fake(page: Page, f: Fakes) {
   const json = (route: Route, body: unknown) => route.fulfill({ json: body });
   await page.route("**/api/repos**", (r) => json(r, { repos }));
@@ -110,8 +124,7 @@ async function fake(page: Page, f: Fakes) {
     return r.fulfill({ status: 204 });
   });
   await page.route("**/api/speech", (r) => {
-    const sentence = (r.request().postDataJSON() as { sentence: string })
-      .sentence;
+    const sentence = field(r.request(), "sentence");
     f.spoken.push(sentence);
     if (sentence === f.hold) return; // never answered: Space stops it
     return r.fulfill({ body: wav(), contentType: "audio/wav" });
@@ -125,7 +138,7 @@ async function fake(page: Page, f: Fakes) {
     const req = r.request();
     if (req.method() === "GET") return json(r, { ramble: null });
     if (req.headers()["content-type"]?.startsWith("application/json")) {
-      const { text } = req.postDataJSON() as { text: string };
+      const text = field(req, "text");
       f.writes.push({ ramble: text });
       if (text === f.unheard)
         return json(r, { say: `I didn't get that. ${READ_BACK}`, ramble });
@@ -152,7 +165,7 @@ async function fake(page: Page, f: Fakes) {
     });
   });
   await page.route("**/api/commands", (r) => {
-    const { text } = r.request().postDataJSON() as { text: string };
+    const text = field(r.request(), "text");
     if (text === "yes") return json(r, { command: { kind: "yes" } });
     return json(r, {
       command: {
@@ -164,8 +177,7 @@ async function fake(page: Page, f: Fakes) {
     });
   });
   await page.route("**/api/replies", async (r) => {
-    const body = r.request().postDataJSON() as { step: string };
-    if (body.step === "prepare") {
+    if (field(r.request(), "step") === "prepare") {
       await f.prepareGate;
       return json(r, {
         ok: true,
@@ -179,7 +191,7 @@ async function fake(page: Page, f: Fakes) {
         say: "Revise on radar PR 14: make the sweep slower. Send?",
       });
     }
-    f.writes.push({ reply: body });
+    f.writes.push({ reply: r.request().postDataJSON() });
     return json(r, { say: "Sent." });
   });
 }
@@ -412,8 +424,7 @@ test("Esc while a reply is prepared: nothing spoken, nothing sent", async ({
   await expect(page.getByRole("status")).toContainText("Listening");
   const prepare = page.waitForRequest(
     (req) =>
-      req.url().endsWith("/api/replies") &&
-      (req.postDataJSON() as { step: string }).step === "prepare",
+      req.url().endsWith("/api/replies") && field(req, "step") === "prepare",
   );
   await page.keyboard.press("Space");
   await prepare;
@@ -485,15 +496,12 @@ test("repo strip: mute, watch again and focus, each saved at once", async ({
   const posted: unknown[] = [];
   await page.route("**/api/repos**", (r) => {
     if (r.request().method() === "POST") {
-      const body = r.request().postDataJSON() as {
-        action: string;
-        repo: string;
-      };
-      posted.push(body);
-      const row = state.find((x) => x.fullName === body.repo);
-      if (row && body.action === "mute") row.muted = true;
-      if (row && body.action === "watch") row.muted = false;
-      if (row && body.action === "focus") row.focused = !row.focused;
+      const action = field(r.request(), "action");
+      posted.push(r.request().postDataJSON());
+      const row = state.find((x) => x.fullName === field(r.request(), "repo"));
+      if (row && action === "mute") row.muted = true;
+      if (row && action === "watch") row.muted = false;
+      if (row && action === "focus") row.focused = !row.focused;
     }
     return json(r, { repos: state });
   });
@@ -815,7 +823,7 @@ test("Redo from the keyboard: the redone card arrives and focus comes back to it
       if (r.request().method() === "GET")
         return r.fulfill({ json: { ramble } });
       f.writes.push({
-        ramble: (r.request().postDataJSON() as { text: string }).text,
+        ramble: field(r.request(), "text"),
       });
       return r.fulfill({ json: { say: READ_BACK, ramble: redone } });
     });
