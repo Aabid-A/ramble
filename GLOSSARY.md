@@ -20,7 +20,9 @@ _Avoid_: transcript, speech-to-text, STT
 The words of a ramble or answer shown under the voice visual while the owner is
 still speaking, made about once a second from the audio so far by a small, fast
 model. Only the transcription made when listening stops is used.
-_Avoid_: captions, partial transcript, interim results
+_Avoid_: captions, partial transcript, interim results. (The code file
+`src/lib/transcription/partial.ts` keeps the name issue #72 gave it; its code and
+every word the owner sees say live text.)
 
 **Segment**:
 A piece of one ramble about one thing, split off at a sentence break or where a
