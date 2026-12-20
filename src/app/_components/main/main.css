@@ -83,6 +83,7 @@
   min-height: 60dvh;
   padding: var(--space-6) var(--gutter);
   gap: var(--space-6);
+  overflow-x: clip; /* the voice visual's canvas reaches past it on a narrow screen; never scroll sideways */
 }
 
 .ms-controls {

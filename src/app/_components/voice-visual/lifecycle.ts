@@ -2,13 +2,17 @@
 // nothing loads until the host is near the viewport; reduced motion, no WebGL or a failed
 // load leave the still in place; frames are drawn only while the host is on screen, the tab
 // is visible, motion is not paused and something is still moving; the buffer is capped at 2x.
-// The one change: the scene says after each frame whether it is still moving, so a ring at
-// rest draws nothing until invalidate() (a new state, the pointer, a voice).
+// Two changes: the scene says after each frame whether it is still moving, so a ring at
+// rest draws nothing until invalidate() (a new state, the pointer, a voice); and the canvas
+// may reach past the host (CSS gives it room), so the scene gets both sizes.
+
+export type Size = { width: number; height: number };
 
 export type Scene = {
   /** Draws one frame `dt` seconds after the last; returns true while anything still moves. */
   render(dt: number): boolean;
-  resize(width: number, height: number, dpr: number): void;
+  /** `box`: the host, which sizes the drawing; `drawn`: the canvas, centred on it, in CSS pixels. */
+  resize(box: Size, drawn: Size, dpr: number): void;
   dispose(): void;
 };
 
@@ -57,9 +61,14 @@ export function mountScene(
   function resize() {
     if (!scene || !canvas) return;
     const dpr = Math.min(devicePixelRatio, maxDpr);
-    canvas.width = Math.round(host.clientWidth * dpr);
-    canvas.height = Math.round(host.clientHeight * dpr);
-    scene.resize(host.clientWidth, host.clientHeight, dpr);
+    const drawn = { width: canvas.clientWidth, height: canvas.clientHeight };
+    canvas.width = Math.round(drawn.width * dpr);
+    canvas.height = Math.round(drawn.height * dpr);
+    scene.resize(
+      { width: host.clientWidth, height: host.clientHeight },
+      drawn,
+      dpr,
+    );
     invalidate();
   }
   async function start() {

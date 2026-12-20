@@ -39,10 +39,17 @@
     opacity var(--duration-base) var(--ease-out),
     filter var(--duration-base) var(--ease-out);
 }
+/* The canvas reaches 6% past the still on every side, so the ring swelling 10% with a loud
+   voice never meets its edge. The scene sizes the ring by the host, so the ring still lands
+   on the still. It takes no pointer: the button stays the size it looks. */
 .vv-host canvas {
+  --vv-room: 6%;
   position: absolute;
-  inset: 0;
+  inset: calc(-1 * var(--vv-room));
+  width: calc(100% + 2 * var(--vv-room));
+  height: calc(100% + 2 * var(--vv-room));
   opacity: 0;
+  pointer-events: none;
 }
 .vv-host[data-scene-ready] canvas {
   opacity: 1;

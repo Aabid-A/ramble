@@ -19,7 +19,7 @@ attribute vec2 aSpark;  // j3, j4
 uniform float uT, uAmp, uSpeak, uHeat, uThink, uSpin, uTilt, uYaw, uScale, uDpr, uDens;
 uniform float uGlow;    // the voice's loudness now: the ring swells and brightens with it
 uniform float uSplit, uSegs; // the hologram: how far the ring has broken, into how many arcs
-uniform vec2 uHalf;     // half the canvas in CSS pixels
+uniform vec2 uHalf;     // half the canvas in CSS pixels (it reaches past the host)
 uniform vec3 uStir;     // the pointer's stir: x, y in CSS pixels from the centre (y up), power
 const float LIFT = 0.21;
 varying float vAlpha, vHot, vSize, vCore, vGlow;
@@ -46,7 +46,7 @@ void main() {
   float w = uSpeak * wave;
   x1 *= 1.0 + push + 0.55 * w;
   z1 *= 1.0 + push + 0.55 * w;
-  float R = (1.0 + x1 + uAmp * 0.05 * sin(9.0 * u + 4.0 * uT) + 0.07 * w) * (1.0 - 0.14 * uThink) * (1.0 - 0.32 * uSplit) * (1.0 + 0.06 * uGlow);
+  float R = (1.0 + x1 + uAmp * 0.05 * sin(9.0 * u + 4.0 * uT) + 0.07 * w) * (1.0 - 0.14 * uThink) * (1.0 - 0.32 * uSplit) * (1.0 + 0.1 * uGlow);
   vec3 p = vec3(R * cos(u), R * sin(u), z1);
 
   // the camera: spin round the ring's axis, tilt, then the yaw the pointer steers
@@ -242,15 +242,17 @@ export async function build(canvas: HTMLCanvasElement): Promise<VoiceScene> {
     calm() {
       stir = leave(stir);
     },
-    resize(width, height, dpr) {
+    resize(box, drawn, dpr) {
       gl.viewport(0, 0, canvas.width, canvas.height);
-      const scale = Math.min(width / 3.3, height / 2);
+      // the ring is sized by the host, so it lands on the still; the canvas around it is
+      // bigger, which leaves room for the voice's swell
+      const scale = Math.min(box.width / 3.3, box.height / 2);
       gl.uniform1f(uni.scale, scale);
       gl.uniform1f(uni.dpr, dpr);
       gl.uniform1f(uni.dens, Math.max(0.28, Math.min(1, (scale / 160) ** 1.6)));
-      gl.uniform2f(uni.half, width / 2, height / 2);
-      half.x = width / 2;
-      half.y = height / 2;
+      gl.uniform2f(uni.half, drawn.width / 2, drawn.height / 2);
+      half.x = box.width / 2; // the pointer arrives relative to the host's box
+      half.y = box.height / 2;
     },
     render(dt) {
       const target = formFor(state, readLevel());
