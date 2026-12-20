@@ -3,12 +3,15 @@ import { NUMBER_HOMOPHONES, NUMBER_WORDS } from "@/lib/spoken-numbers";
 import { resolveRepo } from "./repo-names";
 import type { Command, ParseContext, ParseResult, Target } from "./types";
 import {
+  ANSWER_JOINS,
   ANSWER_VERBS,
   APPROVE,
   BARE,
   OPTION,
+  OPTION_JOINS,
   TARGET_WORDS,
   TELL_MORE,
+  TELL_MORE_JOIN,
 } from "./words";
 
 export const DIDNT_GET_THAT = "I didn't get that. Say next, repeat, or reply.";
@@ -83,7 +86,9 @@ function matchCommand(heard: string, repo: RepoOf): Command | null {
   const withTarget = (pattern: string) =>
     new RegExp(`^${pattern}$`, "i").exec(heard.replace(/[.!?]+$/, ""));
 
-  const tellMore = withTarget(`${TELL_MORE}(?:\\s+about\\s+(${TARGET}))?`);
+  const tellMore = withTarget(
+    `${TELL_MORE}(?:\\s+${TELL_MORE_JOIN}\\s+(${TARGET}))?`,
+  );
   if (tellMore) {
     const at = target(tellMore[1], repo);
     return at && { kind: "tell-more", target: at };
@@ -96,7 +101,7 @@ function matchCommand(heard: string, repo: RepoOf): Command | null {
   }
 
   const option = withTarget(
-    `${OPTION}\\s+([a-z]|\\d+|${Object.keys(NUMBER_WORDS).join("|")})(?:\\s+(?:on|for)\\s+(${TARGET}))?`,
+    `${OPTION}\\s+([a-z]|\\d+|${Object.keys(NUMBER_WORDS).join("|")})(?:\\s+(?:${OPTION_JOINS.join("|")})\\s+(${TARGET}))?`,
   );
   if (option?.[1]) {
     const at = target(option[2], repo);
@@ -109,7 +114,7 @@ function matchCommand(heard: string, repo: RepoOf): Command | null {
   }
 
   const answer = new RegExp(
-    `^(${ANSWER_VERBS.join("|")})(?:\\s+(?:to|on)\\s+(${TARGET}))?\\s*[:,]\\s*(.+)$`,
+    `^(${ANSWER_VERBS.join("|")})(?:\\s+(?:${ANSWER_JOINS.join("|")})\\s+(${TARGET}))?\\s*[:,]\\s*(.+)$`,
     "i",
   ).exec(heard);
   if (answer?.[1] && answer[3]) {

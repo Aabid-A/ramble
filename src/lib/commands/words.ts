@@ -42,8 +42,19 @@ export const TELL_MORE = "tell me more";
 /** The words that name an item by its number: "number 3", "item 3". */
 export const TARGET_WORDS = ["number", "item"] as const;
 
-/** The words that join a verb to its target: "reply to number 2", "option B on it". */
-export const JOIN_WORDS = ["to", "on", "for", "about"] as const;
+/** Joins "tell me more" to its target: "tell me more about number 3". */
+export const TELL_MORE_JOIN = "about";
+
+/** Join an option to its target: "option B on number 3", "option 2 for item 3". */
+export const OPTION_JOINS = ["on", "for"] as const;
+
+/** Join an answer verb to its target: "reply to number 2", "revise on it". */
+export const ANSWER_JOINS = ["to", "on"] as const;
+
+/** Every word that joins a verb to its target. */
+export const JOIN_WORDS: readonly string[] = [
+  ...new Set([TELL_MORE_JOIN, ...OPTION_JOINS, ...ANSWER_JOINS]),
+];
 
 /**
  * The words of an answer to the update: the commands, the verbs and the words
