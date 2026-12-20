@@ -52,9 +52,9 @@ export const OPTION_JOINS = ["on", "for"] as const;
 export const ANSWER_JOINS = ["to", "on"] as const;
 
 /** Every word that joins a verb to its target. */
-export const JOIN_WORDS: readonly string[] = [
+export const JOIN_WORDS = [
   ...new Set([TELL_MORE_JOIN, ...OPTION_JOINS, ...ANSWER_JOINS]),
-];
+] as const;
 
 /**
  * The words of an answer to the update: the commands, the verbs and the words

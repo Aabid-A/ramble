@@ -37,6 +37,9 @@ describe("expectedWords", () => {
     ];
     for (const text of said) {
       const split = splitDraftsCommand(text);
+      // Parsed as answerRamble parses a read-back answer (rambles/index.ts).
+      // duringUpdate only turns a phrase the parser doesn't know into
+      // "unrecognised" instead of a ramble; yes, no and cancel parse the same.
       const parsed = parseCommand(text, {
         repos: [],
         nicknames: {},
