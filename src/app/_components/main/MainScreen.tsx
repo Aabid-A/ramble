@@ -58,6 +58,9 @@ const BARELY_HEARD = "I barely heard you. Check your microphone.";
 const NOT_TRANSCRIBED =
   "I couldn't transcribe that. Your audio is kept; say 'try again'.";
 const NOT_GOT = "I didn't get that. Say next, repeat, or reply.";
+/** Opens a ramble answer the server couldn't use (see src/lib/rambles). */
+const NOT_UNDERSTOOD = "I didn't get that.";
+const WAITING_ANSWER = "Say yes, no, drop or redo";
 
 /** whisper prints `[BLANK_AUDIO]` and the like for silence. */
 const spoken = (text: string) => text.replace(/\[[^\]]*\]/g, "").trim();
@@ -183,7 +186,7 @@ export function MainScreen() {
     purpose.current = next;
     setPurposeKind(next.kind);
     setError(null);
-    setLabel("Listening");
+    setLabel(next.kind === "ramble-answer" ? WAITING_ANSWER : "Listening");
     setPhase("listening");
     const started = startRecording(() => void finishListening());
     recording.current = started;
@@ -202,6 +205,9 @@ export function MainScreen() {
     const pending = recording.current;
     if (!pending) return;
     recording.current = null;
+    const p = purpose.current;
+    // An answer Ramble can't use leaves its question open: the next tap answers it.
+    if (p.kind === "ramble-answer") answer.current = p;
     setPhase("working");
     let audio: Blob;
     try {
@@ -211,7 +217,6 @@ export function MainScreen() {
     } catch {
       return; // no microphone: listen() already said so
     }
-    const p = purpose.current;
     try {
       if (p.kind === "ramble") return await runRamble(audio);
       setLabel("Transcribing");
@@ -436,8 +441,14 @@ export function MainScreen() {
   };
 
   const onRambleAnswer = async (text: string) => {
+    answer.current = null;
     const result = await api.answerRamble(text);
     setRamble(result.ramble);
+    if (result.say.startsWith(NOT_UNDERSTOOD)) {
+      // Said once, then idle; the open question stays for the next tap.
+      answer.current = { kind: "ramble-answer" };
+      return sayThenIdle(result.say);
+    }
     if (result.say.trim().endsWith("?")) {
       await ask(result.say, { kind: "ramble-answer" });
     } else await sayThenIdle(result.say);
@@ -493,23 +504,36 @@ export function MainScreen() {
     else idle();
   };
 
+  /** A draft button stops speech or listening first, sending nothing, then does its own work. */
+  const interrupt = () => {
+    speaker().stop();
+    recording.current?.then((r) => r.cancel()).catch(() => {});
+    recording.current = null;
+    answer.current = null;
+    setInUpdate(false); // as Esc: the next Space starts a ramble, not an update answer
+  };
+
   const fileDrafts = () => {
     const r = rambleRef.current;
-    if (!r || phaseRef.current !== "idle") return;
+    if (!r || phaseRef.current === "working") return;
     remember();
+    interrupt();
     void ask(r.say, { kind: "ramble-answer" });
   };
 
   const dropDraft = (n: number) => {
-    if (phaseRef.current !== "idle") return;
+    if (phaseRef.current === "working") return;
     remember();
+    interrupt();
+    setLabel("");
     setPhase("working");
     void onRambleAnswer(`drop ${n}`).catch(fail);
   };
 
   const redoDraft = (n: number) => {
-    if (phaseRef.current !== "idle") return;
+    if (phaseRef.current === "working") return;
     remember();
+    interrupt();
     void listen({ kind: "ramble-answer", prefix: `redo ${n}:` });
   };
 
@@ -683,7 +707,7 @@ export function MainScreen() {
         {side === "drafts" && ramble && (
           <DraftsPanel
             ramble={ramble}
-            busy={phase !== "idle"}
+            busy={phase === "working"}
             onFile={fileDrafts}
             onDrop={dropDraft}
             onRedo={redoDraft}
