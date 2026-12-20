@@ -64,6 +64,12 @@
 .vv[data-state="speaking"] img {
   filter: brightness(calc(1.2 + 0.2 * var(--vv-glow, 0)));
 }
+/* VoiceVisual already eases --vv-glow every frame. A filter transition on top would
+   restart each frame and blur the syllable pulses, so these two states have none. */
+.vv[data-state="listening"] img,
+.vv[data-state="speaking"] img {
+  transition: opacity var(--duration-base) var(--ease-out);
+}
 .vv[data-state="idle"]:hover img,
 .vv[data-state="idle"]:hover canvas {
   filter: brightness(1.15);
