@@ -83,11 +83,18 @@ const NEXT_LABEL: Record<string, string> = {
 /**
  * The control that took a gone one's place: a redone draft's card is new, but
  * its "Redo draft 1" button is the same control to the owner.
+ *
+ * Only controls marked `data-same-control` qualify: ones that are safe to
+ * press again. A Drop doesn't, since "Drop draft 1" after a drop is the next
+ * draft's. The match is by aria-label, so a marked control's label must be
+ * unique on the page and name its place (`Redo draft ${i + 1}`), not its content.
  */
 function sameControl(gone: HTMLElement): HTMLElement | null {
   const label = gone.getAttribute("aria-label");
-  return label
-    ? document.querySelector<HTMLElement>(`[aria-label="${CSS.escape(label)}"]`)
+  return label && gone.hasAttribute("data-same-control")
+    ? document.querySelector<HTMLElement>(
+        `[data-same-control][aria-label="${CSS.escape(label)}"]`,
+      )
     : null;
 }
 

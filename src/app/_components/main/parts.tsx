@@ -222,6 +222,7 @@ export function DraftsPanel({
                     disabled={busy}
                     onClick={() => onRedo(i + 1)}
                     aria-label={`Redo draft ${i + 1}`}
+                    data-same-control
                   >
                     Redo
                   </button>

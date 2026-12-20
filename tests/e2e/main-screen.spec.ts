@@ -861,3 +861,34 @@ test("Redo from the keyboard: the redone card arrives and focus comes back to it
     await browser.close();
   }
 });
+
+test("Drop from the keyboard: focus doesn't land on the next draft's Drop", async ({
+  page,
+}) => {
+  const f: Fakes = { spoken: [], writes: [], heard: [], rambleStream: [] };
+  await fake(page, f);
+  await page.route("**/api/rambles", (r) =>
+    r.request().method() === "GET"
+      ? r.fulfill({ json: { ramble } })
+      : r.fallback(),
+  );
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Ready to file" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Drop draft 1" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("Dropped draft 1.")).toBeVisible();
+  await expect(page.locator(".ms-draft")).toHaveCount(1);
+  // Once "Dropped" is said, focus goes to Start a ramble, not to the Drop
+  // button that now belongs to the draft that was second.
+  await expect(
+    page.getByRole("button", { name: "Start a ramble" }),
+  ).toBeFocused();
+
+  // A second Enter starts a ramble; it doesn't drop the draft that is left.
+  await page.keyboard.press("Enter");
+  expect(f.writes).toEqual([{ ramble: "drop 1" }]);
+  await expect(page.getByText("Slow the sweep down")).toBeVisible();
+});
