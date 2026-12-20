@@ -21,7 +21,7 @@ const ITEM = "1. radar: PR 14, 'Sweep', is waiting for your review.";
 const END = "That's everything since 07:40 yesterday.";
 const READ_BACK = "2 drafts: 1 for airmouse, 1 for radar. File them?";
 const LIVE_OFF =
-  "Live text is off: ~/.ramble/models/ggml-base.en-q5_1.bin is missing. To turn it on, run `curl --create-dirs -L -o ~/.ramble/models/ggml-base.en-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin`.";
+  "Live text is off: ~/.ramble/models/ggml-base.en-q5_1.bin is missing. To turn it on, run: `curl --create-dirs -L -o ~/.ramble/models/ggml-base.en-q5_1.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en-q5_1.bin`";
 const WHISPER_MISSING =
   "whisper.cpp isn't installed. Run `brew install whisper-cpp`, then reload. Your audio is kept.";
 
@@ -536,6 +536,7 @@ test("live text: words show while rambling, the newest dimmer", async ({
     const f = await rambleFakes(page, ["smooth the", `smooth the ${newest}`]);
     const origins = new Set<string>();
     page.on("request", (req) => void origins.add(new URL(req.url()).origin));
+    await page.setViewportSize({ width: 375, height: 800 }); // the narrowest width
     await page.goto("/");
     await expect(page.getByText(T0)).toBeVisible();
 
@@ -552,7 +553,10 @@ test("live text: words show while rambling, the newest dimmer", async ({
         .getByText(text, { exact: true })
         .evaluate((el) => getComputedStyle(el).color);
     expect(await color(newest)).not.toBe(await color(`smooth the ${newest}`));
-    await page.screenshot({ path: ".artifacts/e2e/live-text.png" });
+    await page.screenshot({
+      path: ".artifacts/e2e/live-text-375.png",
+      fullPage: true,
+    });
 
     await page.keyboard.press("Space");
     await expect(

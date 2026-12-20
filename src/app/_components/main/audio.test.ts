@@ -186,7 +186,9 @@ describe("live text while recording", () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(sent).toHaveLength(1);
     expect(sent[0]!.size).toBe(2); // every chunk so far, as one file
-    expect(words).toEqual([{ words: ["hello", "there"], confirmed: 0 }]);
+    expect(words).toEqual([
+      { words: ["hello", "there"], sure: [false, false] },
+    ]);
 
     await recording.stop();
     await vi.advanceTimersByTimeAsync(5000);

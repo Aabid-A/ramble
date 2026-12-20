@@ -3,8 +3,8 @@
 // Pure scheduling, no I/O: the browser passes in how one pass is run. Only the
 // transcription made when listening stops is used for drafting and commands.
 
-/** The words heard so far; the first `confirmed` of them the pass before heard too. */
-export type LiveWords = { words: string[]; confirmed: number };
+/** The words heard so far; `sure[i]` is true when the pass before heard word i too. */
+export type LiveWords = { words: string[]; sure: boolean[] };
 
 /** Why live text stopped before listening did. */
 export type LiveTextStop =
@@ -27,27 +27,36 @@ const bare = (word: string) =>
   word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
 
 /**
- * How many of `after`'s words the pass before heard too. The small model often
- * rewords an early word between passes ("airmass", then "airmask"), so the words
- * up to where the last pass ended count as heard twice, found by its last word
- * near the same place. Without that anchor, only the leading words both share.
+ * Which of `after`'s words the pass before heard too: the longest run of words
+ * both share in order, ignoring case and punctuation. A word the small model
+ * rewords between passes ("airmass", then "airmask") is new on its own; the
+ * words around it stay heard twice.
  */
 function heardTwice(before: readonly string[], after: readonly string[]) {
-  let shared = 0;
-  while (
-    shared < before.length &&
-    shared < after.length &&
-    bare(before[shared]!) === bare(after[shared]!)
-  )
-    shared++;
-  const last = before.length > 0 ? bare(before[before.length - 1]!) : "";
-  if (last === "") return shared;
-  // within 2 words either side of where the last pass ended
-  const from = Math.min(after.length, before.length + 2) - 1;
-  for (let i = from; i >= Math.max(shared, before.length - 3); i--) {
-    if (bare(after[i]!) === last) return i + 1;
+  const a = before.map(bare);
+  const b = after.map(bare);
+  // shared[i][j]: how many words a[i..] and b[j..] share in order
+  const shared = Array.from({ length: a.length + 1 }, () =>
+    new Array<number>(b.length + 1).fill(0),
+  );
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) {
+      shared[i]![j] =
+        a[i] !== "" && a[i] === b[j]
+          ? shared[i + 1]![j + 1]! + 1
+          : Math.max(shared[i + 1]![j]!, shared[i]![j + 1]!);
+    }
   }
-  return shared;
+  const twice = after.map(() => false);
+  for (let i = 0, j = 0; i < a.length && j < b.length;) {
+    if (a[i] !== "" && a[i] === b[j]) {
+      twice[j] = true;
+      i++;
+      j++;
+    } else if (shared[i + 1]![j]! >= shared[i]![j + 1]!) i++;
+    else j++;
+  }
+  return twice;
 }
 
 /**
@@ -80,7 +89,7 @@ export function startLiveText(settings: LiveTextSettings): {
     const ms = performance.now() - started;
     if (text !== null) {
       const words = text.split(/\s+/).filter(Boolean);
-      settings.onWords({ words, confirmed: heardTwice(previous, words) });
+      settings.onWords({ words, sure: heardTwice(previous, words) });
       previous = words;
     }
     if (ms > SLOW_MS) return stopFor({ reason: "slow", ms });

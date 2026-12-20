@@ -120,7 +120,7 @@ describe("startLiveText", () => {
     const { words, handle } = live(t.pass);
     await vi.advanceTimersByTimeAsync(3100);
     expect(t.seen.passes).toBe(3);
-    expect(words).toEqual([{ words: ["hi"], confirmed: 0 }]);
+    expect(words).toEqual([{ words: ["hi"], sure: [false] }]);
     handle.stop();
   });
 
@@ -132,11 +132,15 @@ describe("startLiveText", () => {
     );
     const { words, handle } = live(t.pass);
     await vi.advanceTimersByTimeAsync(3500);
-    expect(words.map((w) => w.confirmed)).toEqual([0, 2, 2]);
+    expect(words.map((w) => w.sure)).toEqual([
+      [false, false],
+      [true, true, false],
+      [true, true, false, false],
+    ]);
     handle.stop();
   });
 
-  it("keeps the words up to where the last pass ended confirmed when an early word is reworded", async () => {
+  it("dims only a reworded word, not the words after it", async () => {
     // two real passes of the small model, a second apart
     const said = [
       "The airmass cursor jumps when eye pinch, so it should",
@@ -148,8 +152,15 @@ describe("startLiveText", () => {
     );
     const { words, handle } = live(t.pass);
     await vi.advanceTimersByTimeAsync(2500);
-    // only "hold still until" is new; "MS" and "I" don't dim the words before them
-    expect(words.at(-1)?.confirmed).toBe(10);
+    // "MS" and "I" were reworded and "hold still until" is new; nothing else dims
+    const last = words.at(-1)!;
+    expect(last.words.filter((_, i) => !last.sure[i])).toEqual([
+      "MS",
+      "I",
+      "hold",
+      "still",
+      "until",
+    ]);
     handle.stop();
   });
 });

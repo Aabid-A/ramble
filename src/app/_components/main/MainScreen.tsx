@@ -79,7 +79,7 @@ const spoken = (text: string) => text.replace(/\[[^\]]*\]/g, "").trim();
 /** The transcription in live text's place: every word is final, so none is dimmed. */
 const finalWords = (text: string): LiveWords => {
   const words = spoken(text).split(/\s+/).filter(Boolean);
-  return { words, confirmed: words.length };
+  return { words, sure: words.map(() => true) };
 };
 
 const NEXT_LABEL: Record<string, string> = {
@@ -250,6 +250,7 @@ export function MainScreen() {
       onWords: (words) => {
         setLive(words);
         setLiveOff(null);
+        if (words.words.length > 0) setCantHear(false); // words came, so it hears
       },
       onStop: liveTextStopped,
     });

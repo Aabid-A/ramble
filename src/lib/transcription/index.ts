@@ -33,7 +33,7 @@ export const missingModelMessage =
 
 const liveModelFileName = "ggml-base.en-q5_1.bin";
 
-export const noLiveModelMessage = `Live text is off: ~/.ramble/models/${liveModelFileName} is missing. To turn it on, run \`curl --create-dirs -L -o ~/.ramble/models/${liveModelFileName} https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${liveModelFileName}\`.`;
+export const noLiveModelMessage = `Live text is off: ~/.ramble/models/${liveModelFileName} is missing. To turn it on, run: \`curl --create-dirs -L -o ~/.ramble/models/${liveModelFileName} https://huggingface.co/ggerganov/whisper.cpp/resolve/main/${liveModelFileName}\``;
 
 export class TranscriptionError extends Error {
   readonly code: TranscriptionErrorCode;
