@@ -2,8 +2,6 @@
 // microphone, and the routes faked where they would call gh, whisper, `say` and
 // the model. Each test records what Ramble spoke and what it asked GitHub to do.
 import { writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import {
   expect,
@@ -13,6 +11,7 @@ import {
   type Route,
 } from "@playwright/test";
 
+import { fakeMediaArgs } from "./browser";
 import { tone, wav } from "./wav";
 
 const T0 = "Since 07:40 yesterday: 1 need you, 0 in flight, 0 done.";
@@ -109,7 +108,11 @@ type Fakes = {
 
 /** One string field of a request's JSON body, or "" when it isn't there. */
 function field(req: Request, name: string): string {
-  const body: unknown = req.postDataJSON();
+  return fieldOf(req.postDataJSON(), name);
+}
+
+/** One string field of a parsed JSON body, or "" when it isn't there. */
+function fieldOf(body: unknown, name: string): string {
   if (typeof body !== "object" || body === null) return "";
   const value: unknown = Object.getOwnPropertyDescriptor(body, name)?.value;
   return typeof value === "string" ? value : "";
@@ -496,9 +499,10 @@ test("repo strip: mute, watch again and focus, each saved at once", async ({
   const posted: unknown[] = [];
   await page.route("**/api/repos**", (r) => {
     if (r.request().method() === "POST") {
-      const action = field(r.request(), "action");
-      posted.push(r.request().postDataJSON());
-      const row = state.find((x) => x.fullName === field(r.request(), "repo"));
+      const body: unknown = r.request().postDataJSON();
+      const action = fieldOf(body, "action");
+      posted.push(body);
+      const row = state.find((x) => x.fullName === fieldOf(body, "repo"));
       if (row && action === "mute") row.muted = true;
       if (row && action === "watch") row.muted = false;
       if (row && action === "focus") row.focused = !row.focused;
@@ -614,7 +618,6 @@ const arrival = (page: Page, selector: string) =>
     .first()
     .evaluate((el) => {
       const css = getComputedStyle(el);
-      const root = getComputedStyle(document.documentElement);
       // the token, resolved the way the browser writes a curve
       const probe = document.createElement("i");
       probe.style.animationTimingFunction = "var(--ease-out)";
@@ -625,7 +628,24 @@ const arrival = (page: Page, selector: string) =>
         name: css.animationName,
         ms: parseFloat(css.animationDuration) * 1000,
         sharedEasing: css.animationTimingFunction === easeOut,
-        risePx: parseFloat(root.getPropertyValue("--rise")),
+        // how far the running keyframes move it, in px: the largest y offset
+        // of any keyframe's translate, as the browser resolves it
+        risePx: Math.max(
+          0,
+          ...el.getAnimations().flatMap((a) =>
+            a.effect instanceof KeyframeEffect
+              ? a.effect.getKeyframes().map((k) => {
+                  const y = String(k.translate ?? "").split(" ")[1] ?? "";
+                  const yProbe = document.createElement("i");
+                  yProbe.style.translate = `0 ${y || "0"}`;
+                  document.body.append(yProbe);
+                  const px = getComputedStyle(yProbe).translate.split(" ")[1];
+                  yProbe.remove();
+                  return Math.abs(parseFloat(px ?? "0"));
+                })
+              : [],
+          ),
+        ),
         travels: el
           .getAnimations()
           .some((a) =>
@@ -791,16 +811,11 @@ test("Pause motion: new content arrives at once and the drift stops", async ({
 test("Redo from the keyboard: the redone card arrives and focus comes back to its Redo", async ({
   playwright,
   baseURL,
-}) => {
-  const mic = join(tmpdir(), "ramble-e2e-tone.wav");
+}, testInfo) => {
+  const mic = testInfo.outputPath("tone.wav");
   writeFileSync(mic, tone());
   const browser = await playwright.chromium.launch({
-    args: [
-      "--use-fake-ui-for-media-stream",
-      "--use-fake-device-for-media-stream",
-      `--use-file-for-fake-audio-capture=${mic}`,
-      "--autoplay-policy=no-user-gesture-required",
-    ],
+    args: [...fakeMediaArgs, `--use-file-for-fake-audio-capture=${mic}`],
   });
   try {
     const context = await browser.newContext({
@@ -808,6 +823,21 @@ test("Redo from the keyboard: the redone card arrives and focus comes back to it
       permissions: ["microphone"],
     });
     const page = await context.newPage();
+    // Record the loudest input the page's analysers read, so the test can wait
+    // until the microphone has heard the tone instead of sleeping.
+    await page.addInitScript(() => {
+      const read = AnalyserNode.prototype.getFloatTimeDomainData;
+      const w = window as Window & { loudest?: number };
+      w.loudest = 0;
+      AnalyserNode.prototype.getFloatTimeDomainData = function (array) {
+        read.call(this, array);
+        let sum = 0;
+        for (const v of array) sum += v * v;
+        w.loudest = Math.max(w.loudest ?? 0, Math.sqrt(sum / array.length));
+      };
+    });
+    const loudest = () =>
+      page.evaluate(() => (window as Window & { loudest?: number }).loudest);
     const f: Fakes = {
       spoken: [],
       writes: [],
@@ -839,7 +869,10 @@ test("Redo from the keyboard: the redone card arrives and focus comes back to it
     await expect(
       page.getByRole("button", { name: /Stop listening/ }),
     ).toBeVisible();
-    await page.waitForTimeout(1000); // let the microphone hear the tone
+    // the tone has reached the microphone, well above "barely heard"
+    await expect
+      .poll(loudest, { message: "the microphone never heard the tone" })
+      .toBeGreaterThan(0.05);
     await page.keyboard.press("Space"); // done talking
 
     await expect(
@@ -877,10 +910,19 @@ test("Drop from the keyboard: focus doesn't land on the next draft's Drop", asyn
     page.getByRole("heading", { name: "Ready to file" }),
   ).toBeVisible();
 
+  const count = page
+    .getByRole("region", { name: "Ready to file" })
+    .getByText(/^\d+ drafts?$/);
+  await expect(count).toHaveText("2 drafts");
+  await count.evaluate((el) => el.setAttribute("data-before", ""));
+
   await page.getByRole("button", { name: "Drop draft 1" }).focus();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Dropped draft 1.")).toBeVisible();
   await expect(page.locator(".ms-draft")).toHaveCount(1);
+  // the count changed, so its label is a new node and arrives again
+  await expect(count).toHaveText("1 draft");
+  await expect(count).not.toHaveAttribute("data-before", "");
   // Once "Dropped" is said, focus goes to Start a ramble, not to the Drop
   // button that now belongs to the draft that was second.
   await expect(
