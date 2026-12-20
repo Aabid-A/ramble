@@ -32,6 +32,7 @@ const DRAFT_WORDS = [
   "drafts",
   "drop",
   "redo",
+  "number",
   "cancel",
   "forget",
   ...Object.keys(NUMBER_WORDS),
@@ -94,8 +95,9 @@ export function answerTo(
 
 /**
  * What stays open for the next tap after an answer Ramble couldn't use: the
- * same question, so its repo names still bias the hearing. A redo's prefix
- * isn't kept; the next tap answers the question.
+ * same question, so its repo names still bias the hearing, or, after drafting
+ * failed, the same "try again". A redo's prefix isn't kept; the next tap
+ * answers the question.
  */
 export function stillOpen(p: RambleAnswer): RambleAnswer {
   return {
