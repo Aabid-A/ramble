@@ -119,7 +119,7 @@ function compile(gl: WebGLRenderingContext, type: number, source: string) {
 
 /** Camera at rest (direction A's view) and how far the pointer may turn it, in radians. */
 const VIEW = { spin: 0.6, tilt: 1.08, yaw: -0.18 };
-const GAZE = { yaw: 0.16, tilt: 0.1 };
+const GAZE = { yaw: 0.26, tilt: 0.14 };
 
 export type VoiceScene = Scene & {
   setState(state: VisualState): void;
