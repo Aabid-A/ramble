@@ -6,7 +6,7 @@
 // rest draws nothing until invalidate() (a new state, the pointer, a voice); and the canvas
 // may reach past the host (CSS gives it room), so the scene gets both sizes.
 
-export type Size = { width: number; height: number };
+type Size = { width: number; height: number };
 
 export type Scene = {
   /** Draws one frame `dt` seconds after the last; returns true while anything still moves. */
