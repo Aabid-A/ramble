@@ -167,9 +167,9 @@ export function releaseMicrophone(): void {
 }
 
 /**
- * Starts recording the owner. `onSilence` ends a forgotten tap; `onHint` says whether
- * "Can't hear you yet" should show: true once the input has stayed near silent for 2 s
- * from the start, false as soon as a voice arrives and when the recording ends.
+ * Starts listening to the owner's ramble. `onSilence` ends a forgotten tap; `onHint` says
+ * whether "Can't hear you yet" should show: true once no voice has come in for 2 s from
+ * the start, false as soon as a voice arrives and when listening ends.
  */
 export async function startRecording(
   onSilence: () => void,
@@ -204,7 +204,11 @@ export async function startRecording(
     const now = performance.now();
     if (sample() > SILENT_RMS) lastSound = now;
     else if (now - lastSound > SILENCE_GUARD_MS) onSilence();
-    // only the pulse counts as a voice: a steady fan or one click is not one
+    // Only the pulse counts as a voice: a steady fan or one click is not one. `level` is
+    // the meter the visual reads too, about 60 times a second; its 4 ms guard keeps one
+    // frame from counting twice. In a background tab this timer slows to about once a
+    // second and the meter caps each step at 0.25 s, so its floor learns more slowly
+    // there. The hint only needs to know whether a voice came, so that is harmless.
     hint = stepHint(hint, level().pulse, now - lastTick);
     lastTick = now;
     if (showHint(hint) !== hinting) onHint((hinting = !hinting));

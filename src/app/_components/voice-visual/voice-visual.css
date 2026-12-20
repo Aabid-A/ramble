@@ -2,12 +2,14 @@
    Direction A "Orbit" sizes the ring by the 520px still. Values come from tokens.css. */
 
 .vv-wrap {
+  /* Room for the swell: the canvas reaches this share of the still past it on every side
+     (below). On a narrow screen the visual gives up that much width, so the canvas stays
+     in the column. */
+  --vv-room: 0.06;
   position: relative;
   place-self: center;
-  /* The canvas is 1.12 times this wide (6% room each side for the swell, below), so on a
-     narrow screen the visual gives up that much width and the canvas stays in the column. */
   width: min(
-    100% / 1.12,
+    100% / (1 + 2 * var(--vv-room)),
     520px
   ); /* ui-lint-ignore: the still is 520px wide; the Orbit direction sizes the ring by it */
 }
@@ -41,15 +43,14 @@
     opacity var(--duration-base) var(--ease-out),
     filter var(--duration-base) var(--ease-out);
 }
-/* The canvas reaches 6% past the still on every side, so the ring swelling 10% with a loud
-   voice never meets its edge. The scene sizes the ring by the host, so the ring still lands
-   on the still. It takes no pointer: the button stays the size it looks. */
+/* The canvas reaches --vv-room past the still on every side, so the ring swelling 10% with
+   a loud voice never meets its edge. The scene sizes the ring by the host, so the ring
+   still lands on the still. It takes no pointer: the button stays the size it looks. */
 .vv-host canvas {
-  --vv-room: 6%;
   position: absolute;
-  inset: calc(-1 * var(--vv-room));
-  width: calc(100% + 2 * var(--vv-room));
-  height: calc(100% + 2 * var(--vv-room));
+  inset: calc(-100% * var(--vv-room));
+  width: calc(100% * (1 + 2 * var(--vv-room)));
+  height: calc(100% * (1 + 2 * var(--vv-room)));
   opacity: 0;
   pointer-events: none;
 }
