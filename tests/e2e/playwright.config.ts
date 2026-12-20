@@ -2,6 +2,8 @@
 // Run: npx playwright test -c tests/e2e/playwright.config.ts
 import { defineConfig } from "@playwright/test";
 
+import { fakeMediaArgs } from "./browser";
+
 const port = 4180;
 
 export default defineConfig({
@@ -13,13 +15,7 @@ export default defineConfig({
     baseURL: `http://localhost:${port}`,
     trace: "retain-on-failure",
     permissions: ["microphone"],
-    launchOptions: {
-      args: [
-        "--use-fake-ui-for-media-stream",
-        "--use-fake-device-for-media-stream",
-        "--autoplay-policy=no-user-gesture-required",
-      ],
-    },
+    launchOptions: { args: fakeMediaArgs },
   },
   webServer: {
     command: `npx next dev --port ${port}`,
