@@ -500,7 +500,7 @@ export function MainScreen() {
       return;
     }
     const c = (await api.command(text, [], null)).command;
-    // only a reply or a revision has words to redo
+    // an option or approval has no words to redo
     const { request } = p;
     const canRedo = request.kind !== "option" && request.kind !== "approve";
     if (c.kind === "redo" && canRedo) {

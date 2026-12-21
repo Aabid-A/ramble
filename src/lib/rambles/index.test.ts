@@ -242,6 +242,9 @@ describe("a ramble", () => {
     "Yes?",
     "You can file it?",
     "File them?",
+    "File them?!",
+    "File them? Um.",
+    "Yes?...",
   ])("writes nothing for %s and says what it can do", async (text) => {
     const { deps, calls } = setup(three);
     await run(deps);

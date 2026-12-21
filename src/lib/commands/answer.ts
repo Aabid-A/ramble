@@ -68,8 +68,11 @@ const SOME_FINE = has(FINE);
 /** "yeah no, leave it" is a no. */
 const LEADING_YEAH = /^(?:yes|yeah) /;
 
-/** A questioning "yes?" is a doubt, not an answer. */
-export const isQuestion = (text: string) => /[?？][\s"'”’)]*$/.test(text);
+/**
+ * A questioning "yes?" is a doubt, not an answer. A "?" anywhere counts, since
+ * whisper may add "!", "…" or a filler after it.
+ */
+export const isQuestion = (text: string) => /[?？]/.test(text);
 
 export function judgeAnswer(text: string): Verdict {
   // Letters and digits of any script stay, so no unread word is left out.
