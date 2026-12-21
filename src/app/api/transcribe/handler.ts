@@ -41,13 +41,12 @@ export async function handleTranscribe(
     }
 
     const vocabulary = await readVocabulary();
-    // ?expect=yes,no,drop: the words an answer is expected to be made of. The prompt
-    // holds 600 characters, so more than 40 words could never fit anyway.
+    // ?expect=yes,no,drop: the words an answer is expected to be made of. buildPrompt
+    // keeps within its 600-character limit, so the list is passed in full.
     const expected = (url.searchParams.get("expect") ?? "")
       .split(",")
       .map((w) => w.trim())
-      .filter(Boolean)
-      .slice(0, 40);
+      .filter(Boolean);
     const retry = url.searchParams.get("retry");
     if (retry) {
       return json(await transcriber.retry(retry, vocabulary, expected));
