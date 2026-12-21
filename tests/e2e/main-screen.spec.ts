@@ -1,8 +1,6 @@
 // The main screen end to end: the real page and its audio in Chromium, a fake
 // microphone, and the routes faked where they would call gh, whisper, `say` and
 // the model. Each test records what Ramble spoke and what it asked GitHub to do.
-import { writeFileSync } from "node:fs";
-
 import {
   expect,
   test,
@@ -11,12 +9,12 @@ import {
   type PlaywrightWorkerArgs,
   type Request,
   type Route,
-  type TestInfo,
 } from "@playwright/test";
 
 import type { Box } from "../ui/kit";
 import { fakeMediaArgs } from "./browser";
-import { longWav, tone, wav } from "./wav";
+import { listenIn, untilHeard } from "./mic";
+import { longWav, wav } from "./wav";
 
 const T0 = "Since 07:40 yesterday: 1 need you, 0 in flight, 0 done.";
 const ITEM = "1. radar: PR 14, 'Sweep', is waiting for your review.";
@@ -147,20 +145,14 @@ function fieldOf(body: unknown, name: string): string {
 }
 
 /**
- * Chromium's default fake microphone can be too quiet to pass the "barely heard"
- * check, so a test that listens for a while opens its own browser with a loud tone
- * as the microphone. Close the browser when done.
+ * A browser of the test's own, which records how loud the page heard the
+ * microphone. Close the browser when done.
  */
 async function loudMicPage(
   playwright: PlaywrightWorkerArgs["playwright"],
   baseURL: string | undefined,
-  testInfo: TestInfo,
 ) {
-  const mic = testInfo.outputPath("tone.wav");
-  writeFileSync(mic, tone());
-  const browser = await playwright.chromium.launch({
-    args: [...fakeMediaArgs, `--use-file-for-fake-audio-capture=${mic}`],
-  });
+  const browser = await playwright.chromium.launch({ args: fakeMediaArgs });
   const context = await browser.newContext({
     baseURL,
     permissions: ["microphone"],
@@ -198,6 +190,7 @@ async function rambleFakes(page: Page, live: Fakes["live"]) {
 }
 
 async function fake(page: Page, f: Fakes) {
+  await listenIn(page);
   const json = (route: Route, body: unknown, status = 200) =>
     route.fulfill({ json: body, status });
   await page.route("**/api/repos**", (r) => json(r, { repos }));
@@ -299,10 +292,12 @@ async function rambleToListening(page: Page) {
   await page.goto("/");
   await expect(page.getByText(T0)).toBeVisible();
   await page.keyboard.press("Space");
+  await untilHeard(page);
   await page.keyboard.press("Space");
   await expect(
     page.getByRole("button", { name: /Stop listening/ }),
   ).toBeVisible();
+  await untilHeard(page); // the answer can be stopped now
 }
 
 const stream = [
@@ -360,6 +355,7 @@ test("ramble, read-back, yes: the drafts become links", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: /Stop and draft/ }),
   ).toBeVisible();
+  await untilHeard(page);
   await page.keyboard.press("Space");
 
   // The read-back is spoken and shown, then Ramble listens for the yes.
@@ -384,6 +380,7 @@ test("ramble, read-back, yes: the drafts become links", async ({ page }) => {
   expect(f.spoken.filter((s) => s === READ_BACK)).toHaveLength(2);
   expect(f.writes).toEqual([]);
 
+  await untilHeard(page);
   await page.keyboard.press("Space");
   await expect(
     page.getByRole("link", { name: "airmouse #31" }),
@@ -428,7 +425,6 @@ test("Drop while Ramble waits for the answer: the draft goes, nothing filed", as
 test("Stop listening on an answer Ramble didn't get: said once, then idle", async ({
   page,
 }) => {
-  await loudMic(page);
   const f: Fakes = {
     spoken: [],
     writes: [],
@@ -458,30 +454,19 @@ test("Stop listening on an answer Ramble didn't get: said once, then idle", asyn
   expect(f.writes).toEqual([{ ramble: "mumble" }, { ramble: "yes" }]);
 });
 
-// A second try at a question Ramble couldn't use. The default fake microphone
-// is too quiet to count as heard, so these tests make every reading loud: each
-// tap is heard at once, and none ends on silence, so Space ends it.
-async function loudMic(page: Page) {
-  await page.addInitScript(() => {
-    AnalyserNode.prototype.getFloatTimeDomainData = function (out) {
-      out.fill(0.5);
-    };
-  });
-}
-
 /** Space starts listening for the answer; Space again stops it. */
 async function answerByTap(page: Page) {
   await page.keyboard.press("Space");
   await expect(
     page.getByRole("button", { name: /Stop listening/ }),
   ).toBeVisible();
+  await untilHeard(page);
   await page.keyboard.press("Space");
 }
 
 /**
- * Waits at the read-back with a loud microphone, has the owner do `first`,
- * which Ramble doesn't get, then answers "yes" with a tap. Returns the
- * fakes, with the expected words each transcription carried.
+ * Waits at the read-back, has the owner do `first`, which Ramble doesn't get,
+ * then answers "yes" with a tap. Returns the fakes, with the expected words each transcription carried.
  */
 async function secondTry(
   page: Page,
@@ -489,7 +474,6 @@ async function secondTry(
   heard: string[],
   first: () => Promise<void>,
 ): Promise<Fakes> {
-  await loudMic(page);
   const f: Fakes = {
     spoken: [],
     writes: [],
@@ -538,6 +522,7 @@ test("after a Redo Ramble didn't get, the next tap still hears the read-back's r
     await expect(
       page.getByRole("button", { name: /Stop listening/ }),
     ).toBeVisible();
+    await untilHeard(page);
     await page.keyboard.press("Space"); // done talking
   });
   // A redo's new words are free speech; the try after it answers the read-back.
@@ -548,12 +533,10 @@ const DRAFTING_FAILED =
   "Drafting failed. The model didn't answer. Say 'try again'.";
 
 /**
- * Rambles with a loud microphone until drafting fails. Every answer but "try
- * again" gets the failure back, as the server does. Returns the fakes, with
+ * Rambles until drafting fails. Every answer but "try again" gets the failure back, as the server does. Returns the fakes, with
  * the expected words each transcription carried.
  */
 async function draftingFails(page: Page, heard: string[]): Promise<Fakes> {
-  await loudMic(page);
   const failed = {
     say: DRAFTING_FAILED,
     ramble: { ...ramble, drafts: [], phase: "failed", say: DRAFTING_FAILED },
@@ -573,6 +556,7 @@ async function draftingFails(page: Page, heard: string[]): Promise<Fakes> {
   await expect(
     page.getByRole("button", { name: /Stop and draft/ }),
   ).toBeVisible();
+  await untilHeard(page);
   await page.keyboard.press("Space");
   await expect(page.getByText(DRAFTING_FAILED)).toBeVisible();
   return f;
@@ -612,7 +596,6 @@ test("after drafting fails and an answer that isn't try again, the next tap stil
 test("play update, revise, yes: Sent, and the update ends", async ({
   page,
 }) => {
-  await loudMic(page);
   const f: Fakes = {
     spoken: [],
     writes: [],
@@ -631,6 +614,7 @@ test("play update, revise, yes: Sent, and the update ends", async ({
   // Tapping Space during speech stops it and listens.
   await page.keyboard.press("Space");
   await expect(page.getByRole("status")).toContainText("Listening");
+  await untilHeard(page);
   await page.keyboard.press("Space");
   await expect(page.getByRole("status")).toContainText(
     "Revise on radar PR 14: make the sweep slower. Send?",
@@ -640,6 +624,7 @@ test("play update, revise, yes: Sent, and the update ends", async ({
   ).toBeVisible();
   expect(f.writes).toEqual([]);
 
+  await untilHeard(page);
   await page.keyboard.press("Space");
   await expect(page.getByText("Heard", { exact: true })).toBeVisible();
   await expect(page.getByText("Sent", { exact: true })).toBeVisible();
@@ -678,6 +663,7 @@ test("Esc while a reply is prepared: nothing spoken, nothing sent", async ({
     (req) =>
       req.url().endsWith("/api/replies") && field(req, "step") === "prepare",
   );
+  await untilHeard(page);
   await page.keyboard.press("Space");
   await prepare;
 
@@ -706,8 +692,8 @@ test("Esc while a reply is prepared: nothing spoken, nothing sent", async ({
 test("live text: words show while rambling, the newest dimmer", async ({
   playwright,
   baseURL,
-}, testInfo) => {
-  const { page, browser } = await loudMicPage(playwright, baseURL, testInfo);
+}) => {
+  const { page, browser } = await loudMicPage(playwright, baseURL);
   try {
     // the second pass runs to several lines
     const newest =
@@ -755,8 +741,8 @@ test("live text: words show while rambling, the newest dimmer", async ({
 test("live text: the transcription replaces the live words when listening stops", async ({
   playwright,
   baseURL,
-}, testInfo) => {
-  const { page, browser } = await loudMicPage(playwright, baseURL, testInfo);
+}) => {
+  const { page, browser } = await loudMicPage(playwright, baseURL);
   try {
     let release = () => {};
     const f: Fakes = {
@@ -794,8 +780,8 @@ test("live text: the transcription replaces the live words when listening stops"
 test("live text model missing: listening works, the stage panel names the command, the next tap checks again", async ({
   playwright,
   baseURL,
-}, testInfo) => {
-  const { page, browser } = await loudMicPage(playwright, baseURL, testInfo);
+}) => {
+  const { page, browser } = await loudMicPage(playwright, baseURL);
   try {
     const f = await rambleFakes(page, "missing");
     await page.goto("/");
@@ -856,8 +842,8 @@ test("live text model missing: listening works, the stage panel names the comman
 test("live text slow pass: live text pauses, the final transcription still comes", async ({
   playwright,
   baseURL,
-}, testInfo) => {
-  const { page, browser } = await loudMicPage(playwright, baseURL, testInfo);
+}) => {
+  const { page, browser } = await loudMicPage(playwright, baseURL);
   try {
     const f = await rambleFakes(page, ["smooth the"]);
     f.liveDelayMs = 1600; // past the 1.5 s limit
@@ -899,6 +885,7 @@ test("whisper missing: the error names the next step", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Voice visual" }),
   ).toHaveAttribute("aria-pressed", "true");
+  await untilHeard(page);
   await page.getByRole("button", { name: "Voice visual" }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "whisper" }),
@@ -1324,12 +1311,8 @@ test("the voice visual leads at the centre, and nothing can pause it", async ({
 test("Redo from the keyboard: the redone card arrives and focus comes back to its Redo", async ({
   playwright,
   baseURL,
-}, testInfo) => {
-  const { page, browser, loudest } = await loudMicPage(
-    playwright,
-    baseURL,
-    testInfo,
-  );
+}) => {
+  const { page, browser, loudest } = await loudMicPage(playwright, baseURL);
   try {
     const f: Fakes = {
       spoken: [],

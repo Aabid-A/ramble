@@ -63,6 +63,14 @@ have the UI kit's own speed and weight budgets.
 
 - Unit tests: Vitest. They sit next to the code they test as `src/**/*.test.ts`.
   Run all with `npm test`; one file with `npx vitest run src/lib/app-info.test.ts`.
+- End-to-end tests: Playwright, in `tests/e2e/`. The full `scripts/check.sh` runs
+  them against its production build, so the CI `checks` job and the nightly
+  health run cover them; `--quick` does not. To run them alone:
+  `npx playwright test -c tests/e2e/playwright.config.ts` (it builds first).
+  They need Chromium: `npx playwright install chromium`.
+- A test that needs to be heard taps long enough for audio to arrive: the fake
+  microphone plays a loud tone, and `untilHeard` (`tests/e2e/mic.ts`) waits for
+  it before the tap that stops.
 - UI checks: the UI kit's Playwright suite in `tests/ui/`, run by `scripts/ui-check.sh`
   against a production build (`npm run build && npm run preview`). CI skips it for now
   (`UI_CHECK=skip` in `.github/workflows/checks.yml`) until browsers and Linux visual
