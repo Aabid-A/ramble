@@ -7,7 +7,7 @@ import {
   type VocabularyWords,
 } from "@/lib/transcription";
 
-import { UPDATE_WORDS } from "@/lib/commands/words";
+import { expectedWords } from "@/app/_components/main/expected";
 
 import { handleTranscribe } from "./handler";
 
@@ -118,11 +118,42 @@ describe("handleTranscribe", () => {
     expect(await response.json()).toEqual({ off: noLiveModel });
   });
 
-  it.each([
-    ["an update", [...UPDATE_WORDS]],
-    ["a reply", ["yes", "no", "send", "change"]],
-    ["a retry", ["try", "again"]],
-  ])(
+  // Enough repos named in the question to take a drafts answer past 40 words.
+  const repos = Array.from({ length: 30 }, (_, i) => `repo-${i + 1}`);
+  const cases: [string, string[]][] = [
+    ["an update", expectedWords({ kind: "update" }, repos)],
+    [
+      "a reply",
+      expectedWords(
+        {
+          kind: "reply",
+          action: {} as never,
+          item: {} as never,
+          request: {} as never,
+        },
+        repos,
+      ),
+    ],
+    [
+      "a drafts answer",
+      expectedWords(
+        { kind: "ramble-answer", question: `File for ${repos.join(", ")}?` },
+        repos,
+      ),
+    ],
+    ["a retry", expectedWords({ kind: "ramble-answer", failed: true }, repos)],
+  ];
+
+  it("covers long lists in the answer kinds that have them", () => {
+    expect(cases.find(([k]) => k === "an update")![1].length).toBeGreaterThan(
+      40,
+    );
+    expect(
+      cases.find(([k]) => k === "a drafts answer")![1].length,
+    ).toBeGreaterThan(40);
+  });
+
+  it.each(cases)(
     "hands every expected word of %s to the transcriber",
     async (_kind, words) => {
       const seen: string[][] = [];
