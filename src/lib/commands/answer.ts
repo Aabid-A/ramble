@@ -26,12 +26,11 @@ const YES = [
   "ok",
   "alright",
   "all right",
+  "go for it",
   `go ahead(?: and (?:file|send) ${THING})?`,
   "do it",
   "please do",
   "(?:that )?(?:sounds|looks) good",
-  "that's fine",
-  "that is fine",
   `(?:file|send) ${THING}`,
   "file the drafts",
   `you can (?:add|file|send) ${THING}`,
@@ -47,6 +46,12 @@ const NO = [
   "cancel",
 ].join("|");
 
+/** "that's fine" alone can be a polite no, so it only counts after a yes. */
+const FINE = "that's fine|that is fine";
+
+/** Whisper writes these often; they say nothing. */
+const FILLERS = /(?<= )(?:uh|um|er|erm|hmm) /g;
+
 /** Said along with a yes or a no; on its own it is neither. */
 const COURTESY = "please|thanks|thank you";
 
@@ -55,22 +60,33 @@ const only = (phrases: string) =>
   new RegExp(`^(?:(?:${phrases}|${COURTESY}) )+$`);
 const has = (phrases: string) => new RegExp(`(?:^| )(?:${phrases}) `);
 
-const ONLY_YES = only(YES);
+const ONLY_YES = only(`${YES}|${FINE}`);
 const ONLY_NO = only(NO);
 const SOME_YES = has(YES);
 const SOME_NO = has(NO);
+const SOME_FINE = has(FINE);
 /** "yeah no, leave it" is a no. */
 const LEADING_YEAH = /^(?:yes|yeah) /;
 
+/** A questioning "yes?" is a doubt, not an answer. */
+export const isQuestion = (text: string) => /[?？][\s"'”’)]*$/.test(text);
+
 export function judgeAnswer(text: string): Verdict {
   // Letters and digits of any script stay, so no unread word is left out.
-  const said = `${text
+  // Each word ends at a space, with one in front for the fillers.
+  const said = ` ${text
     .toLowerCase()
     .replace(/’/g, "'")
     .replace(/[^\p{L}\p{M}\p{N}']+/gu, " ")
-    .trim()} `;
+    .trim()} `
+    .replace(FILLERS, "")
+    .slice(1);
+  const hasYes = SOME_YES.test(said);
+  if (isQuestion(text)) return hasYes ? "mixed" : "unclear";
   const rest = said.replace(LEADING_YEAH, "");
   if (ONLY_NO.test(rest) && SOME_NO.test(rest)) return "no";
-  if (ONLY_YES.test(said) && SOME_YES.test(said)) return "yes";
-  return SOME_YES.test(said) ? "mixed" : "unclear";
+  const fineFirst =
+    SOME_FINE.test(said) && !SOME_YES.test(said.split(new RegExp(FINE))[0]!);
+  if (ONLY_YES.test(said) && hasYes && !fineFirst) return "yes";
+  return hasYes ? "mixed" : "unclear";
 }

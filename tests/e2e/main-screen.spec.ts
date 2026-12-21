@@ -715,6 +715,47 @@ test("at a reply's read-back only a whole natural yes sends", async ({
   });
 });
 
+test("an approval's read-back offers yes or no, never a redo", async ({
+  page,
+}) => {
+  await loudMic(page);
+  const f: Fakes = {
+    spoken: [],
+    writes: [],
+    heard: ["approve", "yes, but wait"],
+    rambleStream: [],
+    hold: ITEM,
+  };
+  await fake(page, f);
+  await page.route("**/api/commands", (r) =>
+    r.fulfill({
+      json:
+        field(r.request(), "text") === "approve"
+          ? {
+              command: { kind: "approve", target: { kind: "current" } },
+              index: 0,
+            }
+          : { command: { kind: "unrecognised", say: "" } },
+    }),
+  );
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
+  await page.keyboard.press("u");
+  await expect(page.locator('li[aria-current="true"]')).toContainText(
+    "radar: PR 14",
+  );
+  await answerByTap(page);
+
+  await expect(
+    page.getByRole("button", { name: /Stop listening/ }),
+  ).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect
+    .poll(() => f.spoken)
+    .toContain("Nothing sent yet. Say yes to send, or no.");
+  expect(f.writes).toEqual([]);
+});
+
 test("Nothing filed yet keeps the question open for the next tap", async ({
   page,
 }) => {

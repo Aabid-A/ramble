@@ -495,28 +495,27 @@ export function MainScreen() {
       if (await say(result.say)) await playUpdate(pos.current + 1);
       return;
     }
-    const c =
-      verdict === "no" ? null : (await api.command(text, [], null)).command;
-    if (c === null || c.kind === "cancel") {
+    if (verdict === "no") {
       if (await say("Okay. Nothing sent.")) await playUpdate(pos.current + 1);
       return;
     }
-    if (c.kind === "redo" && p.request.kind !== "option") {
-      return prepare(
-        p.request.kind === "approve"
-          ? p.request
-          : { kind: p.request.kind, words: c.words },
-        p.item,
+    const c = (await api.command(text, [], null)).command;
+    // only a reply or a revision has words to redo
+    const { request } = p;
+    const canRedo = request.kind !== "option" && request.kind !== "approve";
+    if (c.kind === "redo" && canRedo) {
+      return prepare({ kind: request.kind, words: c.words }, p.item);
+    }
+    if (verdict === "mixed" || c.kind === "redo") {
+      return ask(
+        canRedo ? NOTHING_SENT : "Nothing sent yet. Say yes to send, or no.",
+        p,
       );
     }
-    if (verdict !== "mixed") {
-      return ask("I didn't get that. Say yes, no, or redo.", p);
-    }
-    // an option has no words to redo
     await ask(
-      p.request.kind === "option"
-        ? "Nothing sent yet. Say yes to send, or no."
-        : NOTHING_SENT,
+      canRedo
+        ? "I didn't get that. Say yes, no, or redo."
+        : "I didn't get that. Say yes or no.",
       p,
     );
   };

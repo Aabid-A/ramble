@@ -23,6 +23,22 @@ const table: [string, Verdict][] = [
   ["Yeah, you can add this.", "yes"],
   ["Yeah you can file that, thanks.", "yes"],
 
+  ["Uh, yeah.", "yes"],
+  ["Um, okay.", "yes"],
+  ["Yeah, go for it.", "yes"],
+  ["Go for it.", "yes"],
+  ["Hmm, er, erm, no.", "no"],
+
+  ["Okay?", "mixed"],
+  ["Yes?", "mixed"],
+  ["You can file it?", "mixed"],
+  ["File them?", "mixed"],
+  ["No?", "unclear"],
+  ["Um.", "unclear"],
+  ["That's fine, thanks.", "unclear"],
+  ["That is fine.", "unclear"],
+  ["That's fine, yes.", "mixed"],
+
   ["No.", "no"],
   ["Nope", "no"],
   ["Nah.", "no"],

@@ -238,6 +238,10 @@ describe("a ramble", () => {
     "file it under radar",
     "I don't know, sure I guess",
     "file them, and also add a dark mode",
+    "Okay?",
+    "Yes?",
+    "You can file it?",
+    "File them?",
   ])("writes nothing for %s and says what it can do", async (text) => {
     const { deps, calls } = setup(three);
     await run(deps);
@@ -246,6 +250,13 @@ describe("a ramble", () => {
       "Nothing filed yet. Say yes to file, or redo and what to change.",
     );
     expect((await currentRamble(deps))?.drafts).toHaveLength(3);
+    expect(calls).toEqual([]);
+  });
+
+  it("files nothing for a questioning 'file 1?'", async () => {
+    const { deps, calls } = setup(three);
+    await run(deps);
+    await answerRamble("file 1?", deps);
     expect(calls).toEqual([]);
   });
 
