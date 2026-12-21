@@ -425,6 +425,7 @@ test("Drop while Ramble waits for the answer: the draft goes, nothing filed", as
 test("Stop listening on an answer Ramble didn't get: said once, then idle", async ({
   page,
 }) => {
+  await loudMic(page);
   const f: Fakes = {
     spoken: [],
     writes: [],
@@ -445,8 +446,9 @@ test("Stop listening on an answer Ramble didn't get: said once, then idle", asyn
     f.spoken.filter((s) => s.startsWith("I didn't get that.")),
   ).toHaveLength(1);
 
-  // The next Space answers the same question; it is not a new ramble.
-  await page.keyboard.press("Space");
+  // The next Space answers the same question; it is not a new ramble. A loud
+  // microphone never ends on silence, so a second Space ends it.
+  await answerByTap(page);
   await expect(
     page.getByRole("link", { name: "airmouse #31" }),
   ).toHaveAttribute("href", "https://github.com/me/x/issues/31");
@@ -607,6 +609,7 @@ test("after drafting fails and an answer that isn't try again, the next tap stil
 test("play update, revise, yes: Sent, and the update ends", async ({
   page,
 }) => {
+  await loudMic(page);
   const f: Fakes = {
     spoken: [],
     writes: [],
