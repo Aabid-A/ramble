@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { UPDATE_WORDS } from "@/lib/commands/words";
+
 import {
   TranscriptionError,
   buildPrompt,
@@ -81,6 +83,14 @@ describe("answer prompt", () => {
     expect(prompt.indexOf("ramble-web")).toBeLessThan(prompt.indexOf("Herdr"));
     // the general vocabulary follows, set apart from the answers
     expect(prompt.indexOf("Also:")).toBeLessThan(prompt.indexOf("Herdr"));
+  });
+
+  it("fits every update word in the prompt, within the length cap", async () => {
+    const prompt = buildPrompt(vocabulary, [...UPDATE_WORDS]);
+    expect(prompt.length).toBeLessThanOrEqual(600);
+    for (const word of UPDATE_WORDS) {
+      expect(prompt.split(/[\s,.:]+/)).toContain(word);
+    }
   });
 
   it("is passed to whisper when an answer is expected", async () => {

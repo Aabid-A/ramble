@@ -108,10 +108,18 @@ export function buildPrompt(
     ...vocabulary.seeds,
   ]).filter((w) => !answerSet.has(w));
   let prompt = "Ramble, GitHub issues and repos.";
-  // the expected answers sit apart from the general vocabulary, which follows them
+  // the expected answers sit apart from the general vocabulary, which follows them;
+  // each one is added while it still fits, so a long list keeps as many as it can
   if (answers.length > 0) {
-    const next = `${prompt} The answer is one of: ${answers.join(", ")}.`;
-    if (next.length <= maxPromptChars) prompt = `${next} Also:`;
+    let listed = `${prompt} The answer is one of:`;
+    let added = false;
+    for (const word of answers) {
+      const next = `${listed}${added ? "," : ""} ${word}`;
+      if (next.length + ". Also:".length > maxPromptChars) break;
+      listed = next;
+      added = true;
+    }
+    if (added) prompt = `${listed}. Also:`;
   }
   for (const word of vocab) {
     const next = `${prompt} ${word},`;

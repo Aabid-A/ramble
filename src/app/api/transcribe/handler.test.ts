@@ -7,6 +7,8 @@ import {
   type VocabularyWords,
 } from "@/lib/transcription";
 
+import { UPDATE_WORDS } from "@/lib/commands/words";
+
 import { handleTranscribe } from "./handler";
 
 const vocabulary: VocabularyWords = {
@@ -115,4 +117,46 @@ describe("handleTranscribe", () => {
     );
     expect(await response.json()).toEqual({ off: noLiveModel });
   });
+
+  it.each([
+    ["an update", [...UPDATE_WORDS]],
+    ["a reply", ["yes", "no", "send", "change"]],
+    ["a retry", ["try", "again"]],
+  ])(
+    "hands every expected word of %s to the transcriber",
+    async (_kind, words) => {
+      const seen: string[][] = [];
+      const capture: Transcriber = {
+        ...ok,
+        transcribeNew: async (_audio, _vocabulary, expected = []) => {
+          seen.push([...expected]);
+          return result;
+        },
+        retry: async (_id, _vocabulary, expected = []) => {
+          seen.push([...expected]);
+          return result;
+        },
+      };
+      const query = `?expect=${encodeURIComponent(words.join(","))}`;
+      await handleTranscribe(
+        new Request(`http://x/api/transcribe${query}`, {
+          method: "POST",
+          body: "abc",
+        }),
+        capture,
+        read,
+      );
+      await handleTranscribe(
+        new Request(`http://x/api/transcribe${query}&retry=a`, {
+          method: "POST",
+        }),
+        capture,
+        read,
+      );
+      expect(seen).toHaveLength(2);
+      for (const expected of seen) {
+        expect(expected).toEqual(words);
+      }
+    },
+  );
 });
