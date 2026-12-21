@@ -17,7 +17,6 @@ import {
   type Item,
   type LiveOff,
   type Ramble,
-  type ReplyAction,
   type Repo,
   type Update,
 } from "./api";
@@ -48,16 +47,9 @@ import {
 import { useHologram } from "../voice-visual/useHologram";
 import { VoiceVisual } from "../voice-visual/VoiceVisual";
 import type { RambleEvent } from "./api";
-import { expectedWords } from "./expected";
+import { answerTo, expectedWords, stillOpen, type Purpose } from "./expected";
 
 type Phase = "idle" | "listening" | "working" | "speaking";
-
-/** What the next recording answers. */
-type Purpose =
-  | { kind: "ramble" }
-  | { kind: "update" }
-  | { kind: "reply"; action: ReplyAction; item: Item; request: ReplyRequest }
-  | { kind: "ramble-answer"; prefix?: string; question?: string };
 
 /** Read outside the component body: the lint rules treat the clock as impure there. */
 const now = () => performance.now();
@@ -337,7 +329,7 @@ export function MainScreen() {
       if (text === null) return;
       if (p.kind === "update") return await onUpdateCommand(text);
       if (p.kind === "reply") return await onReplyAnswer(text, p);
-      return await onRambleAnswer(p.prefix ? `${p.prefix} ${text}` : text);
+      return await onRambleAnswer(p.prefix ? `${p.prefix} ${text}` : text, p);
     } catch (e) {
       fail(e);
     }
@@ -587,7 +579,8 @@ export function MainScreen() {
         setStats((s) => ({ ...s, toDraftsMs: performance.now() - started }));
         if (event.ramble.phase === "failed") {
           setRamble(event.ramble.drafts.length > 0 ? event.ramble : null);
-          answer.current = { kind: "ramble-answer" };
+          // the next tap answers the failure: "try again"
+          answer.current = answerTo(event.ramble);
           setError(event.say);
           return idle();
         }
@@ -599,13 +592,19 @@ export function MainScreen() {
     idle(); // the stream ended without a read-back
   };
 
-  const onRambleAnswer = async (text: string) => {
+  const onRambleAnswer = async (
+    text: string,
+    asked: Extract<Purpose, { kind: "ramble-answer" }>,
+  ) => {
     answer.current = null;
     const result = await api.answerRamble(text);
     setRamble(result.ramble);
-    if (result.say.startsWith(NOT_UNDERSTOOD)) {
+    // Drafting still failed: an answer that wasn't "try again" gets the
+    // failure back as is, and the next tap answers it again.
+    const failed = result.ramble?.phase === "failed";
+    if (failed || result.say.startsWith(NOT_UNDERSTOOD)) {
       // Said once, then idle; the open question stays for the next tap.
-      answer.current = { kind: "ramble-answer" };
+      answer.current = failed ? answerTo(result.ramble) : stillOpen(asked);
       return sayThenIdle(result.say);
     }
     if (result.say.trim().endsWith("?")) {
@@ -692,14 +691,14 @@ export function MainScreen() {
     interrupt();
     setLabel("");
     setPhase("working");
-    void onRambleAnswer(`drop ${n}`).catch(fail);
+    void onRambleAnswer(`drop ${n}`, answerTo(rambleRef.current)).catch(fail);
   };
 
   const redoDraft = (n: number) => {
     if (phaseRef.current === "working") return;
     remember();
     interrupt();
-    void listen({ kind: "ramble-answer", prefix: `redo ${n}:` });
+    void listen(answerTo(rambleRef.current, `redo ${n}:`));
   };
 
   useEffect(() => {

@@ -21,6 +21,7 @@ import {
   chooseInput,
   cleanLabel,
   constraintsFor,
+  micName,
   realInputs,
   type Input,
 } from "./mic";
@@ -198,7 +199,13 @@ export function watchMicrophone(
 /** The microphone to open: raw audio, and the built-in mic over a Bluetooth headset. */
 async function openMicrophone(): Promise<MediaStream> {
   const devices = navigator.mediaDevices;
-  const saved = await api.micChoice().catch(() => null);
+  const saved = await api.micChoice().catch((e: unknown) => {
+    console.warn(
+      "Ramble couldn't read the saved microphone; using automatic",
+      e,
+    );
+    return null;
+  });
   const inputsOf = async (): Promise<Input[]> =>
     (await devices.enumerateDevices())
       .filter((d) => d.kind === "audioinput")
@@ -220,7 +227,10 @@ async function openMicrophone(): Promise<MediaStream> {
     // first run (no labels yet) or no "default" entry: open the default to learn it
     stream = await devices.getUserMedia(constraintsFor(null));
     defaultLabel = stream.getAudioTracks()[0]?.label ?? null;
-    inputs = await inputsOf().catch(() => inputs);
+    inputs = await inputsOf().catch((e: unknown) => {
+      console.warn("Ramble couldn't list the microphones", e);
+      return inputs;
+    });
   }
   const pick = chooseInput(inputs, saved, defaultLabel);
   let problem: string | null = null;
@@ -231,7 +241,7 @@ async function openMicrophone(): Promise<MediaStream> {
       stream = chosen;
     } catch (e) {
       console.warn("Ramble couldn't open the chosen microphone", e);
-      problem = `Couldn't open ${pick.label}.`;
+      problem = `Couldn't open ${micName(pick.label)}.`; // the name the panel shows
     }
   }
   stream ??= await devices.getUserMedia(constraintsFor(null));
@@ -255,7 +265,8 @@ export async function chooseMicrophone(label: string | null): Promise<void> {
   const keep = info;
   try {
     await microphone();
-  } catch {
+  } catch (e) {
+    console.warn("Ramble couldn't open the chosen microphone", e);
     // nothing is open now: say so, and keep the picker so another input can be chosen
     if (keep) setInfo({ ...keep, inUse: "", saved: label, problem: null });
     throw new NoMicrophone("Ramble couldn't open that microphone.");

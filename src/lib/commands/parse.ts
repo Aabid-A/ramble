@@ -1,13 +1,18 @@
 import { NUMBER_HOMOPHONES, NUMBER_WORDS } from "@/lib/spoken-numbers";
 
 import { resolveRepo } from "./repo-names";
-import type {
-  BareKind,
-  Command,
-  ParseContext,
-  ParseResult,
-  Target,
-} from "./types";
+import type { Command, ParseContext, ParseResult, Target } from "./types";
+import {
+  ANSWER_JOINS,
+  ANSWER_VERBS,
+  APPROVE,
+  BARE,
+  OPTION,
+  OPTION_JOINS,
+  TARGET_WORDS,
+  TELL_MORE,
+  TELL_MORE_JOIN,
+} from "./words";
 
 export const DIDNT_GET_THAT = "I didn't get that. Say next, repeat, or reply.";
 
@@ -17,31 +22,8 @@ const NUM = `(?:\\d+|${Object.keys(NUMBER_WORDS).join("|")})`;
 const NUMH = `(?:${NUM}|${Object.keys(NUMBER_HOMOPHONES).join("|")})`;
 const NUM_LIST = `${NUMH}(?:\\s*,?\\s*(?:and\\s+)?${NUM})*`;
 // "that", "number 3", "item 3", "the radar one". Lazy so a colon after it ends it.
-const TARGET = `(?:that|this|it|(?:number|item|#)\\s*${NUMH}|the\\s+.+?\\s+one)`;
-
-const BARE: Record<string, BareKind> = {
-  next: "next",
-  "next item": "next",
-  repeat: "repeat",
-  "repeat that": "repeat",
-  "say that again": "repeat",
-  stop: "stop",
-  "that's enough": "enough",
-  "that is enough": "enough",
-  yes: "yes",
-  yeah: "yes",
-  yep: "yes",
-  "yes please": "yes",
-  no: "no",
-  nope: "no",
-  cancel: "cancel",
-  "file them": "file-all",
-  "forget that": "forget",
-  "history off": "history-off",
-  "history on": "history-on",
-  "try again": "try-again",
-  "focus off": "focus-off",
-};
+const BY_NUMBER = `(?:${TARGET_WORDS.join("|")}|#)`;
+const TARGET = `(?:that|this|it|${BY_NUMBER}\\s*${NUMH}|the\\s+.+?\\s+one)`;
 
 const toNumber = (token: string): number =>
   /^\d+$/.test(token)
@@ -88,7 +70,7 @@ function target(spoken: string | undefined, repo: RepoOf): Target | null {
   const lower = spoken.toLowerCase();
   if (/^(that|this|it)$/.test(lower)) return { kind: "current" };
   const number = new RegExp(`(${NUMH})$`).exec(lower)?.[1];
-  if (number && /^(number|item|#)/.test(lower)) {
+  if (number && new RegExp(`^${BY_NUMBER}`).test(lower)) {
     return { kind: "number", n: toNumber(number) };
   }
   const named = /^the\s+(.+?)\s+one$/.exec(spoken)?.[1];
@@ -104,20 +86,22 @@ function matchCommand(heard: string, repo: RepoOf): Command | null {
   const withTarget = (pattern: string) =>
     new RegExp(`^${pattern}$`, "i").exec(heard.replace(/[.!?]+$/, ""));
 
-  const tellMore = withTarget(`tell me more(?:\\s+about\\s+(${TARGET}))?`);
+  const tellMore = withTarget(
+    `${TELL_MORE}(?:\\s+${TELL_MORE_JOIN}\\s+(${TARGET}))?`,
+  );
   if (tellMore) {
     const at = target(tellMore[1], repo);
     return at && { kind: "tell-more", target: at };
   }
 
-  const approve = withTarget(`approve(?:\\s+(${TARGET}))?`);
+  const approve = withTarget(`${APPROVE}(?:\\s+(${TARGET}))?`);
   if (approve) {
     const at = target(approve[1], repo);
     return at && { kind: "approve", target: at };
   }
 
   const option = withTarget(
-    `option\\s+([a-z]|\\d+|${Object.keys(NUMBER_WORDS).join("|")})(?:\\s+(?:on|for)\\s+(${TARGET}))?`,
+    `${OPTION}\\s+([a-z]|\\d+|${Object.keys(NUMBER_WORDS).join("|")})(?:\\s+(?:${OPTION_JOINS.join("|")})\\s+(${TARGET}))?`,
   );
   if (option?.[1]) {
     const at = target(option[2], repo);
@@ -130,7 +114,7 @@ function matchCommand(heard: string, repo: RepoOf): Command | null {
   }
 
   const answer = new RegExp(
-    `^(reply|revise|unblock)(?:\\s+(?:to|on)\\s+(${TARGET}))?\\s*[:,]\\s*(.+)$`,
+    `^(${ANSWER_VERBS.join("|")})(?:\\s+(?:${ANSWER_JOINS.join("|")})\\s+(${TARGET}))?\\s*[:,]\\s*(.+)$`,
     "i",
   ).exec(heard);
   if (answer?.[1] && answer[3]) {

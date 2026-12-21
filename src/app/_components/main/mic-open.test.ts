@@ -29,11 +29,12 @@ const track = (label: string) => ({
   stop() {},
 });
 
+/** A browser whose input labels are known (`labelled`) or appear once a mic is open. */
 function install(labelled: boolean) {
   opened = [];
   vi.stubGlobal("navigator", {
     mediaDevices: {
-      enumerateDevices: async () => devices(labelled),
+      enumerateDevices: async () => devices(labelled || opened.length > 0),
       getUserMedia: async (c: { audio: { deviceId?: { exact: string } } }) => {
         const id = c.audio.deviceId?.exact;
         opened.push(id);
@@ -58,13 +59,15 @@ function install(labelled: boolean) {
 }
 
 let latest: MicInfo | null = null;
+let unwatch: () => void = () => {};
 beforeEach(() => {
   failFor = null;
   saved = null;
   latest = null;
-  watchMicrophone((i) => (latest = i));
+  unwatch = watchMicrophone((i) => (latest = i));
 });
 afterEach(() => {
+  unwatch();
   releaseMicrophone();
   vi.unstubAllGlobals();
 });
@@ -73,23 +76,23 @@ describe("opening the microphone", () => {
   it("opens the built-in mic straight away when labels are known", async () => {
     install(true);
     await chooseMicrophone(null);
-    expect(opened).toEqual(["mac"]); // AirPods are never opened
+    expect(opened).toEqual(["mac"]); // the AirPods aren't opened
     expect(latest?.inUse).toBe("MacBook Pro Microphone (Built-in)");
   });
 
   it("opens the default once to learn its label before permission", async () => {
     install(false);
     await chooseMicrophone(null);
-    expect(opened[0]).toBeUndefined();
+    // the default (AirPods) once, unlabelled; then the built-in mic it found
+    expect(opened).toEqual([undefined, "mac"]);
+    expect(latest?.inUse).toBe("MacBook Pro Microphone (Built-in)");
   });
 
-  it("says so when the chosen device won't open", async () => {
+  it("says so when the chosen device won't open, by the name the panel shows", async () => {
     install(true);
     failFor = "mac";
     await chooseMicrophone(null);
-    expect(latest?.problem).toBe(
-      "Couldn't open MacBook Pro Microphone (Built-in).",
-    );
+    expect(latest?.problem).toBe("Couldn't open MacBook Pro Microphone.");
   });
 
   it("reopens at once on a choice and reports the result", async () => {
