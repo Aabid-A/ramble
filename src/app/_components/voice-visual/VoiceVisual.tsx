@@ -9,7 +9,6 @@ import { Hologram } from "./Hologram";
 import type { Holo } from "./hologram-beats";
 import { readLevel } from "./level";
 import { mountScene } from "./lifecycle";
-import { PauseMotion } from "./PauseMotion";
 import type { VoiceScene } from "./scene";
 import "./voice-visual.css";
 
@@ -59,9 +58,7 @@ export function VoiceVisual({
       const x = e.clientX - box.left;
       const y = e.clientY - box.top;
       const over = x >= 0 && y >= 0 && x <= box.width && y <= box.height;
-      const paused =
-        document.documentElement.hasAttribute("data-motion-paused");
-      if (over && e.pointerType !== "touch" && !paused) s.stir(x, y);
+      if (over && e.pointerType !== "touch") s.stir(x, y);
       else s.calm();
       mounted.invalidate();
     };
@@ -132,8 +129,8 @@ export function VoiceVisual({
           {/* eslint-disable-next-line @next/next/no-img-element -- a fixed still, sized by CSS */}
           <img
             src="/voice-visual/still.webp"
-            srcSet="/voice-visual/still-520.webp 520w, /voice-visual/still.webp 1040w"
-            sizes="(min-width: 560px) 520px, 100vw"
+            srcSet="/voice-visual/still-520.webp 520w, /voice-visual/still.webp 1040w, /voice-visual/still-1560.webp 1560w"
+            sizes="(min-width: 768px) 60vw, 100vw"
             alt=""
             width={520}
             height={383}
@@ -141,7 +138,6 @@ export function VoiceVisual({
         </span>
       </button>
       {hologram && <Hologram holo={hologram} />}
-      <PauseMotion />
     </div>
   );
 }

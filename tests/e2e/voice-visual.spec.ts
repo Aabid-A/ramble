@@ -100,22 +100,6 @@ async function stillFollowsTheVoice(page: Page) {
   await expect.poll(() => glow(page)).toBeLessThan(0.1);
 }
 
-test("Pause motion mid-session hands the place to the still, which follows the voice", async ({
-  page,
-}) => {
-  await listening(page);
-  const host = page.locator(".vv-host");
-  await expect(host).toHaveAttribute("data-scene-ready", "");
-
-  await page.getByRole("button", { name: "Pause motion" }).click();
-  await expect(host).not.toHaveAttribute("data-scene-ready");
-  await expect(host.locator("img")).toHaveCSS("opacity", "1");
-  await stillFollowsTheVoice(page);
-
-  await page.getByRole("button", { name: "Pause motion" }).click();
-  await expect(host).toHaveAttribute("data-scene-ready", "");
-});
-
 test("reduced motion turned on mid-session hands the place to the still, which follows the voice", async ({
   page,
 }) => {

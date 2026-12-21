@@ -1,17 +1,32 @@
 /* The voice visual: the still first, the live ring faded in over it once it has drawn.
-   Direction A "Orbit" sizes the ring by the 520px still. Values come from tokens.css. */
+   It leads the main screen at its centre and is its largest element (the owner,
+   2026-12-20): as wide as its column allows, but short enough that the controls under it
+   stay on screen. Values come from tokens.css. */
 
 .vv-wrap {
   /* Room for the swell: the canvas reaches this share of the still past it on every side
-     (below). On a narrow screen the visual gives up that much width, so the canvas stays
-     in the column. */
+     (below). On a phone the visual gives up that much width, so the canvas stays on the
+     screen; from 768px the canvas reaches into the column's padding instead. */
   --vv-room: 0.06;
+  /* What the screen keeps above and below the visual. Measured at 1440x900 with repos
+     loaded: header 48px, a two-line footer 72px, the main column's padding 48px, its gap
+     24px and the controls 84px, 276px in all; 288px leaves a little over. A longer error
+     or caption under the visual scrolls the page a little. */
+  --vv-chrome: calc(3 * var(--space-24));
+  /* the share of the column the visual may take: on a phone it leaves the canvas's room */
+  --vv-fit: calc(1 / (1 + 2 * var(--vv-room)));
   position: relative;
   place-self: center;
   width: min(
-    100% / (1 + 2 * var(--vv-room)),
-    520px
-  ); /* ui-lint-ignore: the still is 520px wide; the Orbit direction sizes the ring by it */
+    100% * var(--vv-fit),
+    (100dvh - var(--vv-chrome)) * 520 / 383,
+    1280px
+  ); /* ui-lint-ignore: 520 / 383 is the still's aspect; 1280px caps it on a very large screen */
+}
+@media (min-width: 768px) {
+  .vv-wrap {
+    --vv-fit: 1;
+  }
 }
 .vv {
   display: block;
@@ -38,7 +53,7 @@
   display: block;
   width: 100%;
   height: 100%;
-  mask-image: radial-gradient(closest-side, var(--ink) 80%, transparent);
+  mask-image: radial-gradient(closest-side, var(--ink) 88%, transparent);
   transition:
     opacity var(--duration-base) var(--ease-out),
     filter var(--duration-base) var(--ease-out);
@@ -53,6 +68,16 @@
   height: calc(100% * (1 + 2 * var(--vv-room)));
   opacity: 0;
   pointer-events: none;
+}
+/* The still fades out on the canvas's ellipse, not its own smaller one, so the two match
+   where they overlap and the ring's far corner is never faded on one and not the other. */
+.vv-host img {
+  --vv-mask: calc(50% + 100% * var(--vv-room));
+  mask-image: radial-gradient(
+    var(--vv-mask) var(--vv-mask),
+    var(--ink) 88%,
+    transparent
+  );
 }
 .vv-host[data-scene-ready] canvas {
   opacity: 1;
@@ -83,40 +108,6 @@
 .vv[data-state="idle"]:hover img,
 .vv[data-state="idle"]:hover canvas {
   filter: brightness(1.15);
-}
-
-/* The pause control stops the live ring (and any CSS animation) where it stands. On a
-   narrow screen the ring fills the column and its corner isn't empty, so the control sits
-   under the canvas, right-aligned: the top margin is the canvas's 6% room below the still
-   (a % margin is of the width, so 6% of the height is 6% × 383/520). From 768px the
-   ring's corner is empty and the control sits there, out of the flow. */
-.vv-pause {
-  display: block;
-  width: fit-content;
-  margin: calc(6% * 383 / 520) 0 0 auto;
-  min-height: var(--target);
-  padding: 0 var(--space-2);
-  border: 0;
-  background: none;
-  cursor: pointer;
-  transition:
-    color var(--duration-fast) var(--ease-out),
-    transform var(--duration-fast) var(--ease-out);
-}
-.vv-pause:hover,
-.vv-pause[aria-pressed="true"] {
-  color: var(--ink);
-}
-.vv-pause:active {
-  transform: scale(var(--press-scale));
-}
-@media (min-width: 768px) {
-  .vv-pause {
-    position: absolute;
-    right: 0;
-    bottom: 0;
-    margin: 0;
-  }
 }
 
 /* The stage hologram: words over the broken ring, never over the controls. Text sits on

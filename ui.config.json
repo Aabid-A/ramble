@@ -7,5 +7,5 @@
   "source": ["src"],
   "assets": ["public", "src/styles/fonts"],
   "ignore": [],
-  "budgets": { "weight": { "firstViewKb": { "js": 400 } } }
+  "budgets": { "weight": { "firstViewKb": { "js": 400 } }, "motion": { "pauseControl": false } }
 }

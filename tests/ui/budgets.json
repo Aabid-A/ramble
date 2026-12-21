@@ -7,7 +7,7 @@
   },
   "layout": { "minTargetPx": 44, "maxImageOversize": 2.5 },
   "type": { "maxFamilies": 3, "maxSizes": 8, "minPx": 12, "minInputPx": 16, "maxLineChars": 80, "minLineHeight": 1.3, "maxFontFiles": 4 },
-  "motion": { "controlMs": 300, "entranceMs": 1400, "restAfterMs": 2000, "maxLeadInView": 1, "maxAmbientInView": 1, "maxEasings": 3, "pauseControl": true, "nativeScroll": true },
+  "motion": { "controlMs": 300, "entranceMs": 1400, "restAfterMs": 2000, "maxLeadInView": 1, "maxAmbientInView": 1, "maxEasings": 3, "pauseControl": false, "nativeScroll": true },
   "scene": { "maxContexts": 1, "maxDpr": 2, "drawCalls": 100, "triangles": 200000, "textureMb": 64, "geometryMb": 16 },
   "assets": {
     "maxKb": { "image": 300, "svg": 30, "font": 100, "model": 1500, "texture": 1024, "environment": 1024, "video": 3000, "audio": 500, "lottie": 150 },

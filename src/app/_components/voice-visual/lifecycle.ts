@@ -1,12 +1,13 @@
 // The lead's lifecycle, from the ui-design skill's scene-lifecycle.js, kept rule for rule:
 // nothing loads until the host is near the viewport; reduced motion, no WebGL or a failed
 // load leave the still in place; frames are drawn only while the host is on screen, the tab
-// is visible, motion is not paused and something is still moving; the buffer is capped at 2x.
+// is visible and something is still moving; the buffer is capped at 2x.
 // Three changes: the scene says after each frame whether it is still moving, so a ring at
 // rest draws nothing until invalidate() (a new state, the pointer, a voice); the canvas
 // may reach past the host (CSS gives it room), so the scene gets both sizes; and reduced
-// motion or Pause turned on mid-session hands the place back to the still, whose
-// brightness keeps following the voice, instead of leaving a frozen ring over it.
+// motion turned on mid-session hands the place back to the still, whose brightness keeps
+// following the voice, instead of leaving a frozen ring over it. There is no pause
+// control: the owner chose always-on motion, with reduced motion the only stop.
 
 type Size = { width: number; height: number };
 
@@ -20,6 +21,22 @@ export type Scene = {
 
 export type Mounted = { invalidate(): void; destroy(): void };
 
+/** The drawing buffer for a canvas `drawn` CSS pixels big, and the pixel ratio it is drawn
+ *  at: the screen's, capped at `maxDpr`. The size is rounded down, so a fractional box never
+ *  takes it past the cap. */
+export function bufferSize(
+  drawn: Size,
+  screenDpr: number,
+  maxDpr: number,
+): Size & { dpr: number } {
+  const dpr = Math.min(screenDpr, maxDpr);
+  return {
+    width: Math.floor(drawn.width * dpr),
+    height: Math.floor(drawn.height * dpr),
+    dpr,
+  };
+}
+
 export function mountScene(
   host: HTMLElement,
   create: (canvas: HTMLCanvasElement) => Promise<Scene>,
@@ -29,8 +46,6 @@ export function mountScene(
   // Read once here, then only from the change event. Chromium drops the event for a list
   // whose `matches` was read between the change and the event, as each drawn frame would.
   let reduced = query.matches;
-  const paused = () =>
-    document.documentElement.hasAttribute("data-motion-paused");
   let scene: Scene | null = null;
   let canvas: HTMLCanvasElement | null = null;
   let frame = 0;
@@ -41,12 +56,7 @@ export function mountScene(
   let dead = false;
 
   const wanted = () =>
-    scene !== null &&
-    onScreen &&
-    !document.hidden &&
-    !paused() &&
-    !reduced &&
-    moving;
+    scene !== null && onScreen && !document.hidden && !reduced && moving;
   function schedule() {
     if (!frame && wanted()) frame = requestAnimationFrame(draw);
   }
@@ -64,15 +74,22 @@ export function mountScene(
     schedule();
   }
   function resize() {
-    if (!scene || !canvas) return;
-    const dpr = Math.min(devicePixelRatio, maxDpr);
-    const drawn = { width: canvas.clientWidth, height: canvas.clientHeight };
-    canvas.width = Math.round(drawn.width * dpr);
-    canvas.height = Math.round(drawn.height * dpr);
+    // not laid out (display: none on the way): its size would read as "auto"
+    if (!scene || !canvas || !canvas.getClientRects().length) return;
+    // the visual is sized by the screen, so its box is rarely whole pixels: read the used
+    // size, which a press's scale doesn't change (clientWidth rounds it)
+    const css = getComputedStyle(canvas);
+    const drawn = {
+      width: parseFloat(css.width),
+      height: parseFloat(css.height),
+    };
+    const buffer = bufferSize(drawn, devicePixelRatio, maxDpr);
+    canvas.width = buffer.width;
+    canvas.height = buffer.height;
     scene.resize(
       { width: host.clientWidth, height: host.clientHeight },
       drawn,
-      dpr,
+      buffer.dpr,
     );
     invalidate();
   }
@@ -103,9 +120,9 @@ export function mountScene(
     reveal();
   }
   /** CSS fades the canvas in over the still while the ring may move, and back out when
-   *  reduced motion or Pause stops it. */
+   *  reduced motion stops it. */
   function reveal() {
-    if (scene) host.toggleAttribute("data-scene-ready", !reduced && !paused());
+    if (scene) host.toggleAttribute("data-scene-ready", !reduced);
   }
   function destroy() {
     dead = true;
@@ -114,7 +131,6 @@ export function mountScene(
     near.disconnect();
     seen.disconnect();
     sizes.disconnect();
-    attrs.disconnect();
     document.removeEventListener("visibilitychange", schedule);
     query.removeEventListener("change", motionChanged);
     scene?.dispose();
@@ -143,17 +159,8 @@ export function mountScene(
     schedule();
   });
   const sizes = new ResizeObserver(() => resize());
-  const attrs = new MutationObserver(() => {
-    reveal();
-    last = 0;
-    schedule();
-  });
   near.observe(host);
   seen.observe(host);
-  attrs.observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ["data-motion-paused"],
-  });
   document.addEventListener("visibilitychange", schedule);
   query.addEventListener("change", motionChanged);
 

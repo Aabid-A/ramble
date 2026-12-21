@@ -6,6 +6,7 @@ import { writeFileSync } from "node:fs";
 import {
   expect,
   test,
+  type Locator,
   type Page,
   type PlaywrightWorkerArgs,
   type Request,
@@ -13,6 +14,7 @@ import {
   type TestInfo,
 } from "@playwright/test";
 
+import type { Box } from "../ui/kit";
 import { fakeMediaArgs } from "./browser";
 import { tone, wav } from "./wav";
 
@@ -1208,23 +1210,109 @@ test("drafts kept from last time arrive one after another", async ({
   expect((await arrival(page, ".ms-review-title")).name).toBe("ms-arrive");
 });
 
-test("Pause motion: new content arrives at once and the drift stops", async ({
+const apart = (a: Box, b: Box) =>
+  a.x + a.width <= b.x ||
+  b.x + b.width <= a.x ||
+  a.y + a.height <= b.y ||
+  b.y + b.height <= a.y;
+const box = async (locator: Locator) => (await locator.boundingBox())!;
+/** The voice visual's button, and the two buttons under it as one box. */
+const visualOf = (page: Page) =>
+  box(page.getByRole("button", { name: /^Voice visual/ }));
+async function controlsOf(page: Page): Promise<Box> {
+  const start = await box(
+    page.getByRole("button", { name: /^Start a ramble/ }),
+  );
+  // it reads Stop while the update plays
+  const play = await box(
+    page.getByRole("button", { name: /^(Play update|Stop) U$/ }),
+  );
+  const x = Math.min(start.x, play.x);
+  const y = Math.min(start.y, play.y);
+  return {
+    x,
+    y,
+    width: Math.max(start.x + start.width, play.x + play.width) - x,
+    height: Math.max(start.y + start.height, play.y + play.height) - y,
+  };
+}
+/** Nothing the screen arranges round the visual overlaps it: the count line's header,
+ *  the repo strip's footer and the controls (the stage hologram is meant to sit on it). */
+async function clearOfTheVisual(page: Page) {
+  const visual = await visualOf(page);
+  for (const other of [
+    await box(page.getByRole("banner")),
+    await box(page.getByRole("contentinfo")),
+    await controlsOf(page),
+  ])
+    expect(apart(visual, other)).toBe(true);
+  return visual;
+}
+
+test("the voice visual leads at the centre, and nothing can pause it", async ({
   page,
 }) => {
-  const f: Fakes = { spoken: [], writes: [], heard: [], rambleStream: [] };
+  const f: Fakes = {
+    spoken: [],
+    writes: [],
+    heard: [],
+    rambleStream: [],
+    hold: ITEM,
+  };
   await fake(page, f);
+  await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await expect(page.getByText(T0)).toBeVisible();
-  await page.getByRole("button", { name: "Pause motion" }).click();
 
-  await page.keyboard.press("Space");
-  await expect(page.locator(".ms-state")).toHaveText("Listening");
-  // a frozen arrival would leave the line at opacity 0
-  await expect(page.locator(".ms-state")).toHaveCSS("opacity", "1");
+  // Always on: no pause control, and the drift keeps running.
+  await expect(page.getByRole("button", { name: /pause/i })).toHaveCount(0);
+  await expect(page.locator("[data-motion-toggle]")).toHaveCount(0);
   await expect(page.locator(".ms-mote").first()).toHaveCSS(
     "animation-play-state",
-    "paused",
+    "running",
   );
+
+  // Centred on the screen, far bigger than the 520px still it used to be, with the
+  // controls centred under it.
+  const visual = await clearOfTheVisual(page);
+  const controls = await controlsOf(page);
+  expect(visual.width).toBeGreaterThanOrEqual(1.5 * 520);
+  expect(Math.abs(visual.x + visual.width / 2 - 720)).toBeLessThan(4);
+  expect(visual.y + visual.height).toBeLessThanOrEqual(controls.y);
+  expect(
+    Math.abs(controls.x + controls.width / 2 - (visual.x + visual.width / 2)),
+  ).toBeLessThan(4);
+  expect(controls.y + controls.height).toBeLessThanOrEqual(900);
+
+  // The update on the right while it plays: clear of the visual, and smaller.
+  await page.keyboard.press("u");
+  const updatePanel = page.getByRole("region", { name: "Update" });
+  await expect(updatePanel).toBeVisible();
+  const playing = await clearOfTheVisual(page);
+  const update = await box(updatePanel);
+  expect(apart(playing, update)).toBe(true);
+  expect(playing.width).toBeGreaterThan(update.width);
+  await page.keyboard.press("Escape");
+
+  // With drafts on the right it keeps the middle of what's left, clear of the panel,
+  // and stays the largest thing on the screen.
+  await page.route("**/api/rambles", (r) => r.fulfill({ json: { ramble } }));
+  await page.reload();
+  const drafts = page.getByRole("region", { name: "Ready to file" });
+  await expect(drafts).toBeVisible();
+  const beside = await clearOfTheVisual(page);
+  const panel = await box(drafts);
+  expect(apart(beside, panel)).toBe(true);
+  expect(beside.width).toBeGreaterThan(panel.width);
+  expect(beside.width).toBeGreaterThanOrEqual(1.4 * 520);
+
+  // At the screenshot size the drafts go under it, so it can take the column.
+  await page.setViewportSize({ width: 1061, height: 1787 });
+  const tall = await clearOfTheVisual(page);
+  const actions = await controlsOf(page);
+  expect(tall.width).toBeGreaterThanOrEqual(2 * 364);
+  expect(tall.y + tall.height).toBeLessThanOrEqual(actions.y);
+  expect(actions.y + actions.height).toBeLessThanOrEqual((await box(drafts)).y);
 });
 
 test("Redo from the keyboard: the redone card arrives and focus comes back to its Redo", async ({

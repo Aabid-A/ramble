@@ -63,8 +63,3 @@
     --stagger: 0ms; --press-scale: 1; --rise-from: 0%;
   }
 }
-
-/* the pause control (<button data-motion-toggle>) sets this on <html>; scenes and videos listen for it too */
-[data-motion-paused] *, [data-motion-paused] *::before, [data-motion-paused] *::after {
-  animation-play-state: paused !important;
-}
