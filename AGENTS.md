@@ -93,7 +93,7 @@ A failing brake is a stop. Don't work around one.
 | Checks pass before merge | full CI (required `checks`), `pre-push` runs `scripts/check.sh --quick` |
 | UI stays inside its budgets: tokens, motion, 3D, speed, weight | `scripts/ui-check.sh`, where the UI kit is installed |
 | Direction is the owner's: an idea too open to plan is refused, and a decision for you holds its PR until answered | `factory.py route`, ruleset (required `pr-hygiene`) |
-| Only safe PRs merge without a person: a task PR, two-way door, decisions settled, no unticked "(needs you)", no requested changes, no protected path, and passing fresh-context scores for UI builds | `factory.py automerge`, run again from `main` on every push |
+| Only safe PRs merge without a person: a task PR, two-way door, decisions settled, no unticked "(needs you)", no requested changes, no protected path, a passed agent review of the latest commit, and passing fresh-context scores for UI builds | `factory.py automerge`, run again from `main` on every push |
 | Protected paths wait for the owner: `PRODUCT.md`, `STYLE.md`, ADRs, plans, the checks, CI, budgets, `AGENTS.md`, the installed skills, `factory.json`, and what `CODEOWNERS` names | `factory.py automerge` |
 | Code owners approve their paths | ruleset (code-owner review) |
 | Only collaborators' text reaches an agent | `factory.py route` and `board` |

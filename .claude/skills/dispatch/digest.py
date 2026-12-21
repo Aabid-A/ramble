@@ -5,7 +5,7 @@ import re
 
 from github import GhError, gh, gh_rows, now, post
 from ledger import month_spend, monthly_cap, summary
-from safety import AUTOMERGE_MARK
+from safety import AUTOMERGE_MARK, owns_everything
 from text import REFUSED_MARK, count, decisions, direction_pick, labels
 
 TITLE = "Factory digest"
@@ -114,6 +114,9 @@ def build(repo, a):
         note = f" ({unknown} run(s) reported no cost)" if unknown else ""
         state = "spent: no model runs start until next month" if spent >= cap else "left"
         lines += ["", f"Model spend this month: USD {spent:.2f} of {cap:g}, {state}{note}."]
+    if owns_everything():
+        lines += ["", "Nothing can merge itself: `CODEOWNERS` gives every file an owner. Remove its catch-all line "
+                  "and name only the paths you want to review."]
     needs = [n for n, _, _ in waiting + stuck]
     lines += ["", f"{MARK} at={at.isoformat()} waiting={','.join(map(str, needs))} -->"]
     return "\n".join(lines) + "\n", needs, old

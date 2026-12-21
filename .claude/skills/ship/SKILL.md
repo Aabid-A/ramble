@@ -26,7 +26,7 @@ experiment does not.
    opened PR and current commit. Link it under Evidence and repeat the changed
    journey there before review. If deployment fails, record the local proof and the failure.
 7. **Review your own work first:** `review-loop`, for code and executable
-   workflow changes. A plan gets its direction review alone. Docs skip it. A
+   workflow changes, with its `## Agent review` in the PR body. A plan gets its direction review alone. Documents at the root or in `docs/` skip it. A
    person's time is the scarce resource; don't spend it on what a reviewer
    agent would have caught.
 8. **Hand over:**
@@ -36,7 +36,8 @@ experiment does not.
    ```
    The script turns on auto-merge only for a safe PR: it says `Closes #<n>`,
    its merge danger is a two-way door, every decision for you is settled, it
-   has no unticked "(needs you)" criteria and no requested changes, it changes
+   has no unticked "(needs you)" criteria and no requested changes, its agent
+   review passed on the latest commit, it changes
    no protected path, and `main` requires checks. A UI build also needs a passing
    design scorecard. The owner merges a directions PR after picking an option. A safe PR merges once the
    checks pass. Otherwise the script comments why and a person merges. If it
