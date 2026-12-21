@@ -16,7 +16,7 @@ import {
 
 import type { Box } from "../ui/kit";
 import { fakeMediaArgs } from "./browser";
-import { tone, wav } from "./wav";
+import { longWav, tone, wav } from "./wav";
 
 const T0 = "Since 07:40 yesterday: 1 need you, 0 in flight, 0 done.";
 const ITEM = "1. radar: PR 14, 'Sweep', is waiting for your review.";
@@ -210,7 +210,10 @@ async function fake(page: Page, f: Fakes) {
     const sentence = field(r.request(), "sentence");
     f.spoken.push(sentence);
     if (sentence === f.hold) return; // never answered: Space stops it
-    return r.fulfill({ body: wav(), contentType: "audio/wav" });
+    // The revise read-back plays for a second, so the status line it sets is
+    // on screen long enough to assert; a 50 ms clip raced the assertion.
+    const body = sentence.startsWith("Revise on ") ? longWav(1) : wav();
+    return r.fulfill({ body, contentType: "audio/wav" });
   });
   await page.route("**/api/transcribe**", async (r) => {
     if (r.request().method() === "DELETE") return r.fulfill({ status: 204 });
@@ -425,6 +428,7 @@ test("Drop while Ramble waits for the answer: the draft goes, nothing filed", as
 test("Stop listening on an answer Ramble didn't get: said once, then idle", async ({
   page,
 }) => {
+  await loudMic(page);
   const f: Fakes = {
     spoken: [],
     writes: [],
@@ -445,8 +449,9 @@ test("Stop listening on an answer Ramble didn't get: said once, then idle", asyn
     f.spoken.filter((s) => s.startsWith("I didn't get that.")),
   ).toHaveLength(1);
 
-  // The next Space answers the same question; it is not a new ramble.
-  await page.keyboard.press("Space");
+  // The next Space answers the same question; it is not a new ramble. A loud
+  // microphone never ends on silence, so a second Space ends it.
+  await answerByTap(page);
   await expect(
     page.getByRole("link", { name: "airmouse #31" }),
   ).toHaveAttribute("href", "https://github.com/me/x/issues/31");
@@ -607,6 +612,7 @@ test("after drafting fails and an answer that isn't try again, the next tap stil
 test("play update, revise, yes: Sent, and the update ends", async ({
   page,
 }) => {
+  await loudMic(page);
   const f: Fakes = {
     spoken: [],
     writes: [],
