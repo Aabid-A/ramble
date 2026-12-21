@@ -210,6 +210,45 @@ describe("a ramble", () => {
     expect(calls).toEqual([]);
   });
 
+  it.each(["yeah, you can add this", "Okay.", "File it."])(
+    "files after a natural yes: %s",
+    async (text) => {
+      const { deps, calls } = setup(three);
+      await run(deps);
+      expect((await answerRamble(text, deps)).say).toMatch(/^Filed 3/);
+      expect(calls).toHaveLength(3);
+    },
+  );
+
+  it.each(["nah", "leave it", "no, don't file that", "yeah no, leave it"])(
+    "keeps the drafts after a natural no: %s",
+    async (text) => {
+      const { deps, calls } = setup(three);
+      await run(deps);
+      expect((await answerRamble(text, deps)).say).toContain("Nothing filed");
+      expect((await currentRamble(deps))?.drafts).toHaveLength(3);
+      expect(calls).toEqual([]);
+    },
+  );
+
+  it.each([
+    "yes, but change the title",
+    "yeah, also add a dark mode",
+    "okay wait",
+    "file it under radar",
+    "I don't know, sure I guess",
+    "file them, and also add a dark mode",
+  ])("writes nothing for %s and says what it can do", async (text) => {
+    const { deps, calls } = setup(three);
+    await run(deps);
+    const answered = await answerRamble(text, deps);
+    expect(answered.say).toBe(
+      "Nothing filed yet. Say yes to file, or redo and what to change.",
+    );
+    expect((await currentRamble(deps))?.drafts).toHaveLength(3);
+    expect(calls).toEqual([]);
+  });
+
   it("reports a partial failure and retries the failed draft on 'file them'", async () => {
     const { deps } = setup(three, "me/radar");
     await run(deps);

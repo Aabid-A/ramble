@@ -652,6 +652,99 @@ test("play update, revise, yes: Sent, and the update ends", async ({
   await page.screenshot({ path: ".artifacts/e2e/sent.png", fullPage: true });
 });
 
+test("at a reply's read-back only a whole natural yes sends", async ({
+  page,
+}) => {
+  await loudMic(page);
+  const notAYes = [
+    "yes, but change the title",
+    "yeah, also add a dark mode",
+    "okay wait",
+    "file it under radar",
+    "I don't know, sure I guess",
+  ];
+  const f: Fakes = {
+    spoken: [],
+    writes: [],
+    heard: ["revise: make the sweep slower", ...notAYes, "yes, go ahead"],
+    rambleStream: [],
+    hold: ITEM,
+  };
+  await fake(page, f);
+  // as the server parses them: none of the answers is a command
+  await page.route("**/api/commands", (r) => {
+    const text = field(r.request(), "text");
+    return r.fulfill({
+      json: text.startsWith("revise:")
+        ? {
+            command: {
+              kind: "revise",
+              target: { kind: "current" },
+              words: "make the sweep slower",
+            },
+            index: 0,
+          }
+        : { command: { kind: "unrecognised", say: "" } },
+    });
+  });
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
+  await page.keyboard.press("u");
+  await expect(page.locator('li[aria-current="true"]')).toContainText(
+    "radar: PR 14",
+  );
+  await answerByTap(page);
+
+  const listening = page.getByRole("button", { name: /Stop listening/ });
+  const nothingSent =
+    "Nothing sent yet. Say yes to send, or redo and what to change.";
+  for (let i = 0; i < notAYes.length; i++) {
+    await expect(listening).toBeVisible();
+    await page.keyboard.press("Space");
+    await expect
+      .poll(() => f.spoken.filter((s) => s === nothingSent).length)
+      .toBe(i + 1);
+    expect(f.writes).toEqual([]);
+  }
+
+  await expect(listening).toBeVisible();
+  await page.keyboard.press("Space");
+  await expect(page.getByText("Sent", { exact: true })).toBeVisible();
+  expect(f.writes[0]).toEqual({
+    reply: expect.objectContaining({ step: "confirm" }),
+  });
+});
+
+test("Nothing filed yet keeps the question open for the next tap", async ({
+  page,
+}) => {
+  const nothingFiled =
+    "Nothing filed yet. Say yes to file, or redo and what to change.";
+  await loudMic(page);
+  const f: Fakes = {
+    spoken: [],
+    writes: [],
+    heard: ["okay wait", "yes"],
+    rambleStream: stream,
+  };
+  await fake(page, f);
+  await page.route("**/api/rambles", (r) =>
+    r.request().method() === "POST" &&
+    field(r.request(), "text") === "okay wait"
+      ? r.fulfill({ json: { say: nothingFiled, ramble } })
+      : r.fallback(),
+  );
+  await rambleToListening(page);
+  await page.keyboard.press("Space");
+  await expect(page.getByText(nothingFiled)).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Start a ramble/ }),
+  ).toBeVisible();
+  await answerByTap(page);
+  await expect(page.getByRole("link", { name: "airmouse #31" })).toBeVisible();
+  expect(f.writes).toEqual([{ ramble: "yes" }]);
+});
+
 test("Esc while a reply is prepared: nothing spoken, nothing sent", async ({
   page,
 }) => {
