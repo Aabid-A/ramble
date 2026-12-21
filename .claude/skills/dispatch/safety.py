@@ -5,12 +5,15 @@ import os
 import re
 
 from github import GhError, config, current_repo, gh, gh_rows, issue_body, post
-from prose import lint, pr_prose
-from text import clean, count, decisions, direction_pick, markdown_structure, sections
+from prose import document, lint, pr_prose
+from text import clean, count, decisions, direction_pick, h2, markdown_structure, sections
 
 AUTOMERGE_MARK = "<!-- factory-automerge -->"
 NEEDS_YOU_RE = re.compile(r"^\s*[-*]\s*\[ \].*\(needs you\)", re.I | re.M)
-DOOR_RE = re.compile(r"\*\*Door:\*\*\s*(one-way|two-way)", re.I)
+DOOR_RE = re.compile(r"(?:\*\*Door:\*\*|^[ \t*]*(?:Door:)?)[ \t*]*(one-way|two-way)\b(?!\?)", re.I | re.M)
+NO_DOOR = "start ## Merge danger with **Door:** two-way, or one-way when it is hard to undo"
+REVIEW_AXES = {"Standards", "Spec", "Behaviour", "Direction", "Design", "Security"}
+ALWAYS_REVIEWED = ("Standards", "Spec", "Behaviour")
 
 # A PR that touches one of these always waits for the owner. Later lines win, and `!` takes a
 # path back out. factory.json "protected" adds to the list; CODEOWNERS paths are protected too.
@@ -65,6 +68,17 @@ def code_owners(root="."):
                 rows = [l.split("#", 1)[0].split() for l in f]
             return [(r[0], len(r) > 1) for r in rows if r]
     return []
+
+
+def owns_everything(root="."):
+    """Does CODEOWNERS give every file an owner? Then no PR can merge itself."""
+    everything = False
+    for pattern, has_owner in code_owners(root):
+        if pattern in ("*", "**", "/**", "/*", "/", "**/*"):
+            everything = has_owner
+        elif not has_owner:  # a later line that frees a path
+            everything = False
+    return everything
 
 
 def protected(paths, root=".", defaults=PROTECTED):
@@ -170,6 +184,48 @@ def design_review_problem(body):
     return ""
 
 
+def plain_doc(path):
+    """Prose for people: a document at the root or under docs/. A prompt, a skill, an .mdx page or a
+    requirements file elsewhere changes what runs, so it is reviewed like code."""
+    return (document(path) and not path.lower().endswith(".mdx") and "requirements" not in path.lower()
+            and ("/" not in path or path.startswith("docs/")))
+
+
+def review_problem(body, sha):
+    """Did fresh reviewers pass this exact commit? A later push needs its own review."""
+    visible = markdown_structure(clean(body))
+    if len(re.findall(r"^##[ \t]+Agent review[ \t]*$", visible, re.M | re.I)) != 1:
+        return "it has no single ## Agent review from `review-loop`"
+    section = h2(visible, "Agent review")
+    commit = re.search(r"^\*\*Commit:\*\*[ \t]*[*`\[]*([0-9a-f]{7,40})\b", section, re.M | re.I)
+    if not commit or not sha or not sha.startswith(commit[1].lower()):
+        return "its agent review is not of the latest commit"
+    found = {}
+    plain = lambda cell: re.sub(r"[*`_]", "", cell).strip()
+    for line in section.splitlines():
+        if "|" not in line:
+            continue
+        row = [cell.strip() for cell in re.split(r"(?<!\\)\|", line.strip().removeprefix("|").removesuffix("|"))]
+        if all(re.fullmatch(r":?-+:?", cell) for cell in row) or [plain(c) for c in row] == ["Axis", "Result", "Proof"]:
+            continue
+        axis = plain(row[0]).capitalize()
+        # a row nobody can read could be the one that failed
+        if len(row) != 3 or axis not in REVIEW_AXES:
+            return f"its agent review has a row it cannot read ({plain(row[0])[:40]}): Axis, Result, Proof, with \\| for a pipe"
+        if axis in found:
+            return f"its agent review scores {axis} twice"
+        found[axis] = (plain(row[1]).casefold(), row[2])
+    for axis in ALWAYS_REVIEWED:
+        if axis not in found:
+            return f"its agent review has no {axis} row"
+    for axis, (result, proof) in found.items():
+        if result != "pass" and not (result == "not needed" and axis not in ALWAYS_REVIEWED):
+            return f"its agent review did not pass {axis}"
+        if not re.search(r"\w{3}", proof) or proof.startswith("<"):
+            return f"its agent review shows no proof for {axis}"
+    return ""
+
+
 def ui_reasons(repo, head, body):
     # The task behind the agent branch still counts if someone edits the closing line or
     # writes a different Type in the PR. Check all locally referenced closing issues as well.
@@ -189,6 +245,17 @@ def ui_reasons(repo, head, body):
     return [reason] if reason else []
 
 
+def door(body):
+    """one-way, two-way or "". A doubt is not a two-way door: it waits for a person."""
+    text = markdown_structure(clean(body))
+    if len(re.findall(r"^#+[ \t]+Merge danger\b", text, re.M | re.I)) > 1:
+        return ""
+    found = DOOR_RE.search(h2(text, "Merge danger")) or re.search(r"\*\*Door:\*\*\s*(one-way|two-way)\b(?!\?)", text, re.I)
+    if not found:
+        return ""
+    return "one-way" if re.search(r"\bone[-\s]+way\b", text, re.I) else found[1].lower()
+
+
 def unsafe_reasons(body, decision, paths=(), directions=False):
     """Why this PR must wait for a person. Empty means it is safe to merge on green checks."""
     reasons = []
@@ -202,8 +269,7 @@ def unsafe_reasons(body, decision, paths=(), directions=False):
         reasons.append(f"it has {count(states.count('unapplied'), 'answer')} not applied yet: comment `/revise`")
     if NEEDS_YOU_RE.search(body):
         reasons.append("it has unticked \"(needs you)\" criteria")
-    door = DOOR_RE.search(body)
-    if not door or door.group(1).lower() != "two-way":
+    if door(body) != "two-way":
         reasons.append("its merge danger is not a two-way door")
     if decision == "CHANGES_REQUESTED":
         reasons.append("a reviewer requested changes")
@@ -231,7 +297,7 @@ def automerge(repo, pr, recheck=False):
     `recheck` is for a PR that changed after the decision: it never turns auto-merge on, and
     turns it off when the PR is no longer safe.
     """
-    view = json.loads(gh("pr", "view", str(pr), "--repo", repo, "--json", "headRefName,baseRefName,body,reviewDecision,autoMergeRequest") or "{}")
+    view = json.loads(gh("pr", "view", str(pr), "--repo", repo, "--json", "headRefName,headRefOid,baseRefName,body,reviewDecision,autoMergeRequest") or "{}")
     if recheck and not view.get("autoMergeRequest"):
         print(f"PR #{pr}: auto-merge is off, nothing to recheck")
         return 0
@@ -253,6 +319,11 @@ def automerge(repo, pr, recheck=False):
             reasons.append(f"{branch} requires no checks (github/setup.sh sets that up)")
         reasons.extend(unsafe_reasons(body, view.get("reviewDecision") or "", guarded(repo, pr),
                                       bool(re.fullmatch(r"agent/\d+-directions", head))))
+        if owns_everything():
+            reasons.append("`CODEOWNERS` gives every file an owner, so no PR can merge itself: remove its catch-all "
+                           "line and name only the paths you want to review")
+        if not all(plain_doc(r["path"]) and plain_doc(r.get("was") or r["path"]) for r in changed(repo, pr)):
+            reasons.extend(filter(None, [review_problem(body, view.get("headRefOid") or "")]))
     except GhError as e:
         if not recheck:
             raise
@@ -265,7 +336,7 @@ def automerge(repo, pr, recheck=False):
     elif recheck:
         print(f"PR #{pr} is still safe: auto-merge stays on")
     else:
-        gh("pr", "merge", str(pr), "--repo", repo, "--auto", "--squash")
+        gh("pr", "merge", str(pr), "--repo", repo, "--auto", "--squash", "--match-head-commit", view["headRefOid"])
         print(f"auto-merge on: PR #{pr} is safe and merges once the required checks pass")
     return 0
 
@@ -305,6 +376,9 @@ def hygiene(env, repo, pr):
     else:  # local check of a draft before a PR number exists
         holds = owner_holds(repo, env.get("PR_HEAD", ""), env.get("PR_BODY", ""))
         problems = lint(env.get("PR_TITLE", ""), "title") + lint(env.get("PR_BODY", ""), "body")
+    head, body = (info["ref"], info["body"] or "") if pr else (env.get("PR_HEAD", ""), env.get("PR_BODY", ""))
+    if re.match(r"agent/(?!\d+-(?:plan|directions)$)", head) and not door(body):
+        problems.append(NO_DOOR)
     for problem in holds + problems:
         print(f"FAIL  {problem}")
     if not (holds or problems):

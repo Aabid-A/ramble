@@ -1,6 +1,6 @@
 ---
 name: review-loop
-description: Use after opening a PR, before a person reviews it, to review it and iterate on the findings until the gate passes, within an iteration cap. Reviews on separate axes (standards, spec, direction, security where the diff is exposed, and design for UI) so one can't hide another.
+description: Use after opening a PR, before a person reviews it, to review it and iterate on the findings until the gate passes, within an iteration cap. Reviews on separate axes (standards, spec, behaviour, direction, security where the diff is exposed, and design for UI) so one can't hide another.
 ---
 
 # Review Loop
@@ -9,9 +9,8 @@ Success: the current commit passes the gate with no unresolved actionable
 findings, and `scripts/check.sh` (or the repo's checks) passes. Default cap:
 **5 iterations**.
 
-This is the agents' own review. It runs before a person sees the PR, so that
-their review is about direction and risk, not about what a clean read of the
-diff would have caught.
+This is the agents' own review. A safe PR merges on it with no person
+involved, so review as the last one to look. The owner sees only what needs them.
 
 ## Choose a gate
 
@@ -33,20 +32,20 @@ usage in the worker's ledger report. Otherwise use a fresh context within
 the existing job and record its model and the limitation in the PR. For the design axis use
 `design-review`'s model and image input.
 
-
 | Axis | Asks | Runs on |
 |---|---|---|
 | Standards | does the code follow the project's rules? | every code PR |
 | Spec | does it meet the issue's criteria, including the planned experience, within scope? | every PR with a spec |
+| Behaviour | does it work when someone runs it and tries to break it? | every code PR |
 | Direction | does it follow `PRODUCT.md` and the owner's answers? | every PR a user would notice, and every plan PR |
 | Design | do the screens hold up? | a diff that changes what a person sees |
 | Security | can this be abused, leak, or run what it shouldn't? | a diff that touches input from outside, secrets, auth or permissions, dependencies, workflows, shell or subprocess calls, file paths, network or stored data |
 
-Start the standards, spec and direction reviews with the diff, the task's spec
+Start the standards, spec, behaviour and direction reviews with the diff, the task's spec
 and its context pack (`factory.py brief <issue>` from the checkout). Include
 the inputs for that axis in [reviewers.md](reviewers.md). Ask for conclusions
 and cited hunks. The design reviewer follows the capture-only rubric.
-Report each under its own heading (`## Standards`, `## Spec`, `## Direction`,
+Report each under its own heading (`## Standards`, `## Spec`, `## Behaviour`, `## Direction`,
 `## Security`, `## Design review`). Don't merge or rerank them.
 
 **Bugs need proof.** A finding that says the code is *wrong* (crashes, wrong
@@ -68,8 +67,8 @@ line, reasoned through, ran it, or reproduced it in the app.
 ### B. Review bot (e.g. Greptile)
 
 Trigger the bot on the PR, wait for a result tied to the **current** commit
-(ignore stale ones), read findings via `gh pr view` / `gh api`. Run gate A's
-spec review as well; bots rarely know the spec.
+(ignore stale ones), read findings via `gh pr view` / `gh api`. It fills the
+Standards row. Run gate A's spec and behaviour reviews too; bots do neither well.
 
 ## Cycle
 
@@ -79,6 +78,31 @@ spec review as well; bots rarely know the spec.
    PR comment; don't silently ignore it.
 4. Rerun checks, commit, push (`--force-with-lease` only if you rebased).
 5. Repeat until it passes or you hit the cap.
+
+## Record it
+
+Put the result in the PR body. Auto-merge reads it, and holds a code PR whose
+review is missing, failed or of an older commit:
+
+```markdown
+## Agent review
+**Commit:** <full SHA the reviewers read>
+
+| Axis | Result | Proof |
+|---|---|---|
+| Standards | pass | <what was checked, and the findings fixed> |
+| Spec | pass | <each criterion and the test or run that shows it> |
+| Behaviour | pass | <what the reviewer ran, tried to break, and saw> |
+| Security | not needed | <why: no exposed surface in the diff> |
+```
+
+Result is `pass`, `fail` or `not needed`; Standards, Spec and Behaviour are always
+needed for code; the issue is the spec when there is no other. Write `pass` only
+for a reviewer that ran. After a later push, review what changed, run Behaviour
+again on the new head, then update the commit and rows.
+
+An agent that wants changes on another's PR comments `/revise` and ends it with
+`<!-- agent-review -->`, so `revise` knows no person is waiting.
 
 ## After it passes
 

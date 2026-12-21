@@ -32,6 +32,23 @@ criterion for each. For UI, trace each named surface and its quoted Experience
 steps, states, copy and navigation through the implementation. For a standalone UI issue, check its own observable criteria.
 Under 400 words."
 
+## Behaviour, for every code PR
+
+Gets: the branch in the reviewer's own worktree, the issue's criteria and the
+project's `verify-<app>` skill. It does not get the builder's evidence first.
+
+Brief: "Use the change; don't read about it. Run each criterion yourself and
+note the command or steps and what you saw. Then spend as long trying to break
+it: empty, huge and malformed input, the action twice or out of order, a failure
+halfway, and the nearest feature that shares this code. Put the old code back
+and confirm the new tests fail; a test that still passes proves nothing. Last,
+compare your runs with the PR's Evidence and quote any claim you could not
+reproduce. Report what you ran, what broke with its output, and what you could
+not run and why. Under 300 words."
+
+A criterion that needs real hardware, the owner's account or their taste is
+"(needs you)", not a failure. Anything else the reviewer could not run fails.
+
 ## Direction
 
 Gets: the diff, `PRODUCT.md`, `design-references/STYLE.md`, the spec's Direction section, and the decisions

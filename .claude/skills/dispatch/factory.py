@@ -136,14 +136,14 @@ ROUTES = {
     "build":             ("standard", None),
     "review":            ("independent", None),
     "design-review":     ("strong", None),
-    "wording":           ("cheap", None),
-    "release":           ("cheap", None),
+    "wording":           ("cheap", "low"),
+    "release":           ("cheap", "low"),
     "revise.first":      ("builder", None),
     "revise.later":      ("strong", None),
 }
-# frontier is opt-in: route a cell to it in factory.json. Claude Code takes the full model ID.
-TIERS = {"cheap": ("haiku", "low"), "standard": ("sonnet", "medium"), "strong": ("opus", "high"),
-         "frontier": ("claude-fable-5-2", "high")}
+# Claude Code aliases, so each tier follows the newest release. frontier is opt-in through factory.json.
+TIERS = {"cheap": ("haiku", "medium"), "standard": ("sonnet", "medium"), "strong": ("opus", "high"),
+         "frontier": ("fable", "high")}
 STEPS = tuple(dict.fromkeys(key.split(".")[0] for key in ROUTES))
 
 

@@ -18,6 +18,12 @@ like "feat:" unless the repo uses them. A plan PR: "Plan: <name>".
 ```markdown
 Closes #<n>        <a plan PR: "Refs #<n>">
 
+## For you          <only when the PR waits for the owner>
+**Why you:** <what no agent could settle, in one line>
+**Try it:** <preview link or one command, then the steps, in minutes>
+**Good looks like:** <what to see or feel, and what would be wrong>
+**I'd:** <merge, or pick option A, and why>
+
 ## Summary
 <the smallest sketch that makes the change clear: pseudocode, a call tree,
 a component tree, or a shallow file tree. Two to ten lines.>
@@ -25,6 +31,8 @@ a component tree, or a shallow file tree. Two to ten lines.>
 ## Evidence
 - **Before:** <failing test / output / screenshot>
   **After:** <passing test / output / screenshot>
+
+## Agent review      <code only: copied from `review-loop`>
 
 ## Acceptance criteria
 - [x] <criterion you proved>
@@ -54,7 +62,13 @@ leaves `## Decisions for you` out.
 
 ## Rules
 
-- Tick a criterion only if the evidence shows it. "(needs you)" items stay
+- **Make the owner's time count.** Send them only what no agent can judge:
+  direction, taste, real hardware, their own accounts, a one-way door. Never ask
+  them to read code, confirm a test or check that a screen matches its
+  reference; the reviewers do that. Put everything they need in "For you", so
+  they can decide without opening the diff.
+- Tick a criterion only if the evidence shows it. Mark one "(needs you)" only
+  when an agent cannot check it, and say what you tried. These stay
   unticked; they keep the PR from auto-merging, and the person checks them before merging.
 - Decisions for you holds only what the owner decides; `plan` says what
   counts. Each is a `###` question with two or three options, exactly one
@@ -72,7 +86,7 @@ leaves `## Decisions for you` out.
 - UI changes: before/after screenshots at mobile and desktop (from `design-review`).
 - No marketing words, no "This PR...", no restating the diff line by line.
 - Run the title and body through `unslop` before posting.
-- Under about 40 lines. Link to `.artifacts/` for detail.
+- Under about 60 lines. Link to `.artifacts/` for detail.
 
 Adapted from Matt Pocock's `pr` skill (MIT), itself based on Dex Horthy's
 `show-me` skill (HumanLayer).

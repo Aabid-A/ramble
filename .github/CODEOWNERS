@@ -1,3 +1,4 @@
 # Who reviews what. GitHub asks these owners for a review on every PR that
 # touches their paths. Later lines win.
-*                    @Aabid-A
+# No catch-all "*" line: an owned path never merges itself. The factory already holds
+# plans, STYLE.md, CI, the checks and its own rules for the owner.

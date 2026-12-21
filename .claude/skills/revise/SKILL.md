@@ -49,26 +49,29 @@ before it starts you; in a session, do it first: `gh pr merge <pr> --disable-aut
    then move the question’s single `(applied)` marker to that option. A `/revise` that
    answers a decision in words becomes a new option: add it, build on it, mark
    it `(applied)`, and leave the tick to the owner.
-4. **Run `scripts/check.sh`.** For changed behaviour, refresh the evidence (`prove`).
-5. **Push.** `--force-with-lease` only after a rebase, including one to reword a flagged commit on your task branch.
+4. **Learn from it.** If a tool could have caught what the reviewer caught, add
+   that check in this PR when it is a few lines. A correction of taste or
+   judgement goes into `CODING_STANDARDS.md`. A bigger fix is a `retro`.
+5. **Run `scripts/check.sh`.** For changed behaviour, refresh the evidence (`prove`).
+6. **Push.** `--force-with-lease` only after a rebase, including one to reword a flagged commit on your task branch.
    If the host supplies a preview, replace the earlier URL under Evidence with
    the deployment for this commit. Recheck the changed journey before handoff.
-6. **Answer every thread** with what you did, then resolve it. A `/revise`
+7. **Answer every thread** with what you did, then resolve it. A `/revise`
    comment gets a reply comment on the PR.
    ```bash
    gh api graphql -f query='mutation($id:ID!,$b:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$id,body:$b}){comment{id}}}' -f id=<thread id> -f b="<what changed, or why not>"
    gh api graphql -f query='mutation($id:ID!){resolveReviewThread(input:{threadId:$id}){thread{isResolved}}}' -f id=<thread id>
    ```
    Update the PR body if the summary, evidence or assumptions changed (`pr`).
-7. **Hand the PR back**, by reason:
+8. **Hand the PR back**, by reason:
    - **review:** leave auto-merge off, so the fix waits for the person who
      asked. Request their review again if they left one:
      `gh api --method POST repos/<owner>/<repo>/pulls/<pr>/requested_reviewers -f "reviewers[]=<login>"`
-   - **ci, hygiene, conflict:** `python3 <skills-dir>/dispatch/factory.py automerge <pr>`.
+   - **an agent's review** (every `/revise` ends with `<!-- agent-review -->`): nobody
+     is waiting, so do as for ci below.
+   - **ci, hygiene, conflict:** refresh the `## Agent review` for the new commit
+     (`review-loop`), then `python3 <skills-dir>/dispatch/factory.py automerge <pr>`.
      It turns auto-merge back on only if the PR is still safe.
-8. **Learn from it.** If a tool could have caught what the reviewer caught, add
-   that check in this PR when it is a few lines. A correction of taste or
-   judgement goes into `CODING_STANDARDS.md`. A bigger fix is a `retro`.
 
 ## Never
 
