@@ -93,6 +93,21 @@ describe("answer prompt", () => {
     }
   });
 
+  it("keeps as many whole answers as fit when the list is too long", () => {
+    const answers = Array.from({ length: 100 }, (_, i) => `answer${i + 1}`);
+    const prompt = buildPrompt(vocabulary, answers);
+    expect(prompt.length).toBeLessThanOrEqual(600);
+    const listed = prompt.match(/The answer is one of: (.*)\. Also:/)?.[1];
+    expect(listed).toBeDefined();
+    const kept = listed!.split(", ");
+    // whole answers, in order, from the start of the list
+    expect(kept).toEqual(answers.slice(0, kept.length));
+    // the next one would not have fitted
+    const head = "Ramble, GitHub issues and repos. The answer is one of: ";
+    const withNext = `${head}${answers.slice(0, kept.length + 1).join(", ")}. Also:`;
+    expect(withNext.length).toBeGreaterThan(600);
+  });
+
   it("is passed to whisper when an answer is expected", async () => {
     const { transcriber, calls } = await setup();
     await transcriber.transcribeNew(new Uint8Array([1]), vocabulary, ["drop"]);
