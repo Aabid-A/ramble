@@ -24,6 +24,11 @@ export function wav(): Buffer {
   return pcm(8000, 8, 400);
 }
 
+/** A silent WAV of `seconds`: speech that stays "being spoken" long enough to assert on. */
+export function longWav(seconds: number): Buffer {
+  return pcm(8000, 8, 8000 * seconds);
+}
+
 /** A loud 440 Hz tone, 2 s of 16-bit mono WAV: a fake microphone Ramble hears. */
 export function tone(): Buffer {
   const rate = 48000;
