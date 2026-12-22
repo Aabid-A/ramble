@@ -3,6 +3,11 @@
 // Every GitHub write waits for a spoken yes after a read-back; no button writes.
 import { useEffect, useRef, useState } from "react";
 
+import {
+  judgeAnswer,
+  NOTHING_FILED,
+  NOTHING_SENT,
+} from "@/lib/commands/answer";
 import type { ReplyRequest } from "@/lib/replies";
 import { withoutMarkers } from "@/lib/transcription/markers";
 import {
@@ -481,8 +486,8 @@ export function MainScreen() {
     text: string,
     p: Extract<Purpose, { kind: "reply" }>,
   ) => {
-    const { command: c } = await api.command(text, [], null);
-    if (c.kind === "yes") {
+    const verdict = judgeAnswer(text);
+    if (verdict === "yes") {
       const result = await api.confirmReply(p.action);
       if (result.say === "Sent.") {
         setSent((s) => new Set(s).add(p.item.sentence));
@@ -490,19 +495,29 @@ export function MainScreen() {
       if (await say(result.say)) await playUpdate(pos.current + 1);
       return;
     }
-    if (c.kind === "no" || c.kind === "cancel") {
+    if (verdict === "no") {
       if (await say("Okay. Nothing sent.")) await playUpdate(pos.current + 1);
       return;
     }
-    if (c.kind === "redo" && p.request.kind !== "option") {
-      return prepare(
-        p.request.kind === "approve"
-          ? p.request
-          : { kind: p.request.kind, words: c.words },
-        p.item,
+    const c = (await api.command(text, [], null)).command;
+    // an option or approval has no words to redo
+    const { request } = p;
+    const canRedo = request.kind !== "option" && request.kind !== "approve";
+    if (c.kind === "redo" && canRedo) {
+      return prepare({ kind: request.kind, words: c.words }, p.item);
+    }
+    if (verdict === "mixed" || c.kind === "redo") {
+      return ask(
+        canRedo ? NOTHING_SENT : "Nothing sent yet. Say yes to send, or no.",
+        p,
       );
     }
-    await ask("I didn't get that. Say yes, no, or redo.", p);
+    await ask(
+      canRedo
+        ? "I didn't get that. Say yes, no, or redo."
+        : "I didn't get that. Say yes or no.",
+      p,
+    );
   };
 
   // A ramble
@@ -602,7 +617,11 @@ export function MainScreen() {
     // Drafting still failed: an answer that wasn't "try again" gets the
     // failure back as is, and the next tap answers it again.
     const failed = result.ramble?.phase === "failed";
-    if (failed || result.say.startsWith(NOT_UNDERSTOOD)) {
+    if (
+      failed ||
+      result.say === NOTHING_FILED ||
+      result.say.startsWith(NOT_UNDERSTOOD)
+    ) {
       // Said once, then idle; the open question stays for the next tap.
       answer.current = failed ? answerTo(result.ramble) : stillOpen(asked);
       return sayThenIdle(result.say);

@@ -2,6 +2,7 @@
 // drafting in order, each stage reported as it finishes; then the read-back and
 // the owner's answers. Writes to GitHub only through `lib/filing`.
 import { parseCommand, splitDraftsCommand } from "@/lib/commands";
+import { isQuestion, judgeAnswer, NOTHING_FILED } from "@/lib/commands/answer";
 import { resolveRepo } from "@/lib/commands/repo-names";
 import {
   maxDrafts,
@@ -506,6 +507,8 @@ async function fileSome(
   return { say, ramble: next };
 }
 
+const KEPT = "Okay. Nothing filed. Your drafts are kept.";
+
 /** The owner's spoken answer to the open question or read-back. */
 export async function answerRamble(
   text: string,
@@ -584,19 +587,22 @@ export async function answerRamble(
     return ref ? [ref] : [];
   });
   const spoken = splitDraftsCommand(text);
-  const cmd =
+  const parsed =
     spoken.command && spoken.rest === ""
       ? spoken.command
       : parseCommand(text, { repos, nicknames: {}, duringUpdate: true });
+  // "File them?" said back to Ramble is a doubt: it files nothing.
+  const cmd =
+    isQuestion(text) && (parsed.kind === "file-all" || parsed.kind === "file")
+      ? ({ kind: "unrecognised", say: "" } as const)
+      : parsed;
   switch (cmd.kind) {
-    case "yes":
     case "file-all":
       return fileSome(ramble, deps);
     case "file":
       return fileSome(ramble, deps, cmd.numbers);
-    case "no":
     case "cancel":
-      return { say: "Okay. Nothing filed. Your drafts are kept.", ramble };
+      return { say: KEPT, ramble };
     case "drop": {
       // Highest first, so each place still counts the drafts before it.
       for (const n of [...cmd.numbers].sort((a, b) => b - a)) {
@@ -650,7 +656,12 @@ export async function answerRamble(
       await save(deps, next);
       return { say: next.say, ramble: next };
     }
-    default:
+    default: {
+      const verdict = judgeAnswer(text);
+      if (verdict === "yes") return fileSome(ramble, deps);
+      if (verdict === "no") return { say: KEPT, ramble };
+      if (verdict === "mixed") return { say: NOTHING_FILED, ramble };
       return { say: `I didn't get that. ${ramble.say}`, ramble };
+    }
   }
 }

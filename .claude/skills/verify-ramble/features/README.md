@@ -26,6 +26,7 @@ before driving it. Update it in the same PR as the feature.
 | Feature | File |
 |---|---|
 | Home page | [home-page.md](home-page.md) |
+| Answering a read-back | [read-back-answer.md](read-back-answer.md) |
 
 Planned, no file until they exist: voice capture, repo picker, issue drafting,
 factory status update, action confirmation (see the open questions in `PRODUCT.md`).
