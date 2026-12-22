@@ -3,22 +3,25 @@
 // test wait for that sound instead of sleeping.
 import { expect, type Page } from "@playwright/test";
 
-type Ear = Window & { ear?: AnalyserNode };
+declare global {
+  interface Window {
+    ear?: AnalyserNode;
+  }
+}
 
 /** Puts an analyser of the test's own on each microphone the page listens to. Call before `goto`. */
 export async function listenIn(page: Page) {
   await page.addInitScript(() => {
-    const w = window as Ear;
     const connect = AudioContext.prototype.createMediaStreamSource;
     AudioContext.prototype.createMediaStreamSource = function (stream) {
       const source = connect.call(this, stream);
-      w.ear = this.createAnalyser();
-      source.connect(w.ear);
+      window.ear = this.createAnalyser();
+      source.connect(window.ear);
       return source;
     };
     const close = AudioContext.prototype.close;
     AudioContext.prototype.close = function () {
-      if (w.ear?.context === this) w.ear = undefined; // that take is over
+      if (window.ear?.context === this) window.ear = undefined; // that take is over
       return close.call(this);
     };
   });
@@ -33,7 +36,7 @@ export async function untilHeard(page: Page) {
     .poll(
       () =>
         page.evaluate(() => {
-          const { ear } = window as Ear;
+          const { ear } = window;
           if (!ear) return 0;
           const samples = new Uint8Array(ear.fftSize);
           ear.getByteTimeDomainData(samples);

@@ -27,8 +27,10 @@ export default defineConfig({
     // badge is a second role="status". scripts/check.sh has already built it.
     command: `${process.env.E2E_BUILT ? "" : "npx next build && "}npx next start --port ${port}`,
     cwd: "../..",
-    // as in ui.config.json: no real `gh`, and none of the owner's ~/.ramble
+    // as in ui.config.json: no real `gh`, and none of the owner's ~/.ramble.
+    // No API key either: a route a test forgets to fake can't reach the model.
     env: {
+      ANTHROPIC_API_KEY: "",
       HOME: join(__dirname, "../../.artifacts/e2e-home"),
       PATH: `${join(__dirname, "fakes")}:${process.env.PATH}`,
     },
