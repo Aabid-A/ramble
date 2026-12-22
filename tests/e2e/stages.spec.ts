@@ -139,7 +139,6 @@ for (const kind of ["clear", "close"] as const) {
   }) => {
     // Without the read-back the hologram plays every beat at its own pace; a fake
     // clock steps through the beats so each frame can be captured.
-    test.slow();
     await page.clock.install();
     await fake(page, recorded[kind]);
     await ramble_(page, () => page.clock.pauseAt(Date.now() + 60_000));
@@ -153,15 +152,15 @@ for (const kind of ["clear", "close"] as const) {
       "Drafting",
     ];
     for (const [i, label] of labels.entries()) {
-      // The page's clock moves only when polled, and each step draws the
-      // hologram's frames in software: a busy machine needs longer than 5 s.
+      // The page's clock moves only when polled, so poll often: with the default
+      // intervals, waiting between polls eats into the time limit.
       await expect
         .poll(
           async () => {
             await page.clock.runFor(200); // under the shortest beat, so none is missed
             return holo.locator(".holo-stage-name").textContent();
           },
-          { intervals: [50], timeout: 30_000 },
+          { intervals: [50] },
         )
         .toBe(label);
       await page.locator(".vv-wrap").screenshot({
