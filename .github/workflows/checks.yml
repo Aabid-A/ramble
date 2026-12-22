@@ -80,6 +80,15 @@ jobs:
           if [[ "$CHECK_BASE" =~ ^0+$ ]]; then unset CHECK_BASE; fi
           bash scripts/check.sh
 
+      - name: Upload end-to-end results
+        if: ${{ failure() && !inputs.update-baselines }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-results
+          path: .artifacts/e2e/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
       - name: Upload UI check results
         if: ${{ failure() && !inputs.update-baselines }}
         uses: actions/upload-artifact@v4

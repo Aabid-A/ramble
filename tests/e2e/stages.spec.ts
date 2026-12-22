@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { expect, test, type Page, type Route } from "@playwright/test";
 
 import recorded from "./fixtures/stage-rambles.json";
+import { listenIn, untilHeard } from "./mic";
 import { wav } from "./wav";
 
 const READ_BACK =
@@ -32,6 +33,7 @@ async function fake(page: Page, stream: Stream, reruns: unknown[] = []) {
       contentType: "application/x-ndjson",
       body: events.map((e) => JSON.stringify(e)).join("\n") + "\n",
     });
+  await listenIn(page);
   await page.route("**/api/repos**", (r) => json(r, { repos: [] }));
   await page.route("**/api/update", (r) =>
     json(r, {
@@ -72,6 +74,7 @@ async function ramble_(page: Page, beforeStop?: () => Promise<void>) {
   await expect(page.getByText(/No repos pushed/)).toBeVisible();
   await page.keyboard.press("Space");
   await expect(page.getByRole("status")).toContainText("Listening");
+  await untilHeard(page); // before beforeStop: a paused clock can stall the start
   await beforeStop?.();
   await page.keyboard.press("Space");
 }
@@ -149,11 +152,16 @@ for (const kind of ["clear", "close"] as const) {
       "Drafting",
     ];
     for (const [i, label] of labels.entries()) {
+      // The page's clock moves only when polled, so poll often: with the default
+      // intervals, waiting between polls eats into the time limit.
       await expect
-        .poll(async () => {
-          await page.clock.runFor(200); // under the shortest beat, so none is missed
-          return holo.locator(".holo-stage-name").textContent();
-        })
+        .poll(
+          async () => {
+            await page.clock.runFor(200); // under the shortest beat, so none is missed
+            return holo.locator(".holo-stage-name").textContent();
+          },
+          { intervals: [50] },
+        )
         .toBe(label);
       await page.locator(".vv-wrap").screenshot({
         path: `${FRAMES}/${kind}-${i + 1}-${label.toLowerCase().replace(" ", "-")}.png`,

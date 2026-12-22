@@ -1,22 +1,18 @@
 // The main screen end to end: the real page and its audio in Chromium, a fake
 // microphone, and the routes faked where they would call gh, whisper, `say` and
 // the model. Each test records what Ramble spoke and what it asked GitHub to do.
-import { writeFileSync } from "node:fs";
-
 import {
   expect,
   test,
   type Locator,
   type Page,
-  type PlaywrightWorkerArgs,
   type Request,
   type Route,
-  type TestInfo,
 } from "@playwright/test";
 
 import type { Box } from "../ui/kit";
-import { fakeMediaArgs } from "./browser";
-import { longWav, tone, wav } from "./wav";
+import { listenIn, untilHeard } from "./mic";
+import { longWav, wav } from "./wav";
 
 const T0 = "Since 07:40 yesterday: 1 need you, 0 in flight, 0 done.";
 const ITEM = "1. radar: PR 14, 'Sweep', is waiting for your review.";
@@ -146,44 +142,6 @@ function fieldOf(body: unknown, name: string): string {
   return typeof value === "string" ? value : "";
 }
 
-/**
- * Chromium's default fake microphone can be too quiet to pass the "barely heard"
- * check, so a test that listens for a while opens its own browser with a loud tone
- * as the microphone. Close the browser when done.
- */
-async function loudMicPage(
-  playwright: PlaywrightWorkerArgs["playwright"],
-  baseURL: string | undefined,
-  testInfo: TestInfo,
-) {
-  const mic = testInfo.outputPath("tone.wav");
-  writeFileSync(mic, tone());
-  const browser = await playwright.chromium.launch({
-    args: [...fakeMediaArgs, `--use-file-for-fake-audio-capture=${mic}`],
-  });
-  const context = await browser.newContext({
-    baseURL,
-    permissions: ["microphone"],
-  });
-  const page = await context.newPage();
-  // Record the loudest input the page's analysers read, so a test can wait
-  // until the microphone has heard the tone instead of sleeping.
-  await page.addInitScript(() => {
-    const read = AnalyserNode.prototype.getFloatTimeDomainData;
-    const w = window as Window & { loudest?: number };
-    w.loudest = 0;
-    AnalyserNode.prototype.getFloatTimeDomainData = function (array) {
-      read.call(this, array);
-      let sum = 0;
-      for (const v of array) sum += v * v;
-      w.loudest = Math.max(w.loudest ?? 0, Math.sqrt(sum / array.length));
-    };
-  });
-  const loudest = () =>
-    page.evaluate(() => (window as Window & { loudest?: number }).loudest);
-  return { browser, page, loudest };
-}
-
 /** A ramble's fakes with live text passes that say `live`. */
 async function rambleFakes(page: Page, live: Fakes["live"]) {
   const f: Fakes = {
@@ -198,6 +156,7 @@ async function rambleFakes(page: Page, live: Fakes["live"]) {
 }
 
 async function fake(page: Page, f: Fakes) {
+  await listenIn(page);
   const json = (route: Route, body: unknown, status = 200) =>
     route.fulfill({ json: body, status });
   await page.route("**/api/repos**", (r) => json(r, { repos }));
@@ -299,10 +258,12 @@ async function rambleToListening(page: Page) {
   await page.goto("/");
   await expect(page.getByText(T0)).toBeVisible();
   await page.keyboard.press("Space");
+  await untilHeard(page);
   await page.keyboard.press("Space");
   await expect(
     page.getByRole("button", { name: /Stop listening/ }),
   ).toBeVisible();
+  await untilHeard(page); // the answer can be stopped now
 }
 
 const stream = [
@@ -360,6 +321,7 @@ test("ramble, read-back, yes: the drafts become links", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: /Stop and draft/ }),
   ).toBeVisible();
+  await untilHeard(page);
   await page.keyboard.press("Space");
 
   // The read-back is spoken and shown, then Ramble listens for the yes.
@@ -384,6 +346,7 @@ test("ramble, read-back, yes: the drafts become links", async ({ page }) => {
   expect(f.spoken.filter((s) => s === READ_BACK)).toHaveLength(2);
   expect(f.writes).toEqual([]);
 
+  await untilHeard(page);
   await page.keyboard.press("Space");
   await expect(
     page.getByRole("link", { name: "airmouse #31" }),
@@ -428,7 +391,6 @@ test("Drop while Ramble waits for the answer: the draft goes, nothing filed", as
 test("Stop listening on an answer Ramble didn't get: said once, then idle", async ({
   page,
 }) => {
-  await loudMic(page);
   const f: Fakes = {
     spoken: [],
     writes: [],
@@ -458,30 +420,19 @@ test("Stop listening on an answer Ramble didn't get: said once, then idle", asyn
   expect(f.writes).toEqual([{ ramble: "mumble" }, { ramble: "yes" }]);
 });
 
-// A second try at a question Ramble couldn't use. The default fake microphone
-// is too quiet to count as heard, so these tests make every reading loud: each
-// tap is heard at once, and none ends on silence, so Space ends it.
-async function loudMic(page: Page) {
-  await page.addInitScript(() => {
-    AnalyserNode.prototype.getFloatTimeDomainData = function (out) {
-      out.fill(0.5);
-    };
-  });
-}
-
 /** Space starts listening for the answer; Space again stops it. */
 async function answerByTap(page: Page) {
   await page.keyboard.press("Space");
   await expect(
     page.getByRole("button", { name: /Stop listening/ }),
   ).toBeVisible();
+  await untilHeard(page);
   await page.keyboard.press("Space");
 }
 
 /**
- * Waits at the read-back with a loud microphone, has the owner do `first`,
- * which Ramble doesn't get, then answers "yes" with a tap. Returns the
- * fakes, with the expected words each transcription carried.
+ * Waits at the read-back, has the owner do `first`, which Ramble doesn't get,
+ * then answers "yes" with a tap. Returns the fakes, with the expected words each transcription carried.
  */
 async function secondTry(
   page: Page,
@@ -489,7 +440,6 @@ async function secondTry(
   heard: string[],
   first: () => Promise<void>,
 ): Promise<Fakes> {
-  await loudMic(page);
   const f: Fakes = {
     spoken: [],
     writes: [],
@@ -538,6 +488,7 @@ test("after a Redo Ramble didn't get, the next tap still hears the read-back's r
     await expect(
       page.getByRole("button", { name: /Stop listening/ }),
     ).toBeVisible();
+    await untilHeard(page);
     await page.keyboard.press("Space"); // done talking
   });
   // A redo's new words are free speech; the try after it answers the read-back.
@@ -548,12 +499,10 @@ const DRAFTING_FAILED =
   "Drafting failed. The model didn't answer. Say 'try again'.";
 
 /**
- * Rambles with a loud microphone until drafting fails. Every answer but "try
- * again" gets the failure back, as the server does. Returns the fakes, with
+ * Rambles until drafting fails. Every answer but "try again" gets the failure back, as the server does. Returns the fakes, with
  * the expected words each transcription carried.
  */
 async function draftingFails(page: Page, heard: string[]): Promise<Fakes> {
-  await loudMic(page);
   const failed = {
     say: DRAFTING_FAILED,
     ramble: { ...ramble, drafts: [], phase: "failed", say: DRAFTING_FAILED },
@@ -573,6 +522,7 @@ async function draftingFails(page: Page, heard: string[]): Promise<Fakes> {
   await expect(
     page.getByRole("button", { name: /Stop and draft/ }),
   ).toBeVisible();
+  await untilHeard(page);
   await page.keyboard.press("Space");
   await expect(page.getByText(DRAFTING_FAILED)).toBeVisible();
   return f;
@@ -612,7 +562,6 @@ test("after drafting fails and an answer that isn't try again, the next tap stil
 test("play update, revise, yes: Sent, and the update ends", async ({
   page,
 }) => {
-  await loudMic(page);
   const f: Fakes = {
     spoken: [],
     writes: [],
@@ -631,6 +580,7 @@ test("play update, revise, yes: Sent, and the update ends", async ({
   // Tapping Space during speech stops it and listens.
   await page.keyboard.press("Space");
   await expect(page.getByRole("status")).toContainText("Listening");
+  await untilHeard(page);
   await page.keyboard.press("Space");
   await expect(page.getByRole("status")).toContainText(
     "Revise on radar PR 14: make the sweep slower. Send?",
@@ -640,6 +590,7 @@ test("play update, revise, yes: Sent, and the update ends", async ({
   ).toBeVisible();
   expect(f.writes).toEqual([]);
 
+  await untilHeard(page);
   await page.keyboard.press("Space");
   await expect(page.getByText("Heard", { exact: true })).toBeVisible();
   await expect(page.getByText("Sent", { exact: true })).toBeVisible();
@@ -812,6 +763,7 @@ test("Esc while a reply is prepared: nothing spoken, nothing sent", async ({
     (req) =>
       req.url().endsWith("/api/replies") && field(req, "step") === "prepare",
   );
+  await untilHeard(page);
   await page.keyboard.press("Space");
   await prepare;
 
@@ -838,183 +790,157 @@ test("Esc while a reply is prepared: nothing spoken, nothing sent", async ({
 });
 
 test("live text: words show while rambling, the newest dimmer", async ({
-  playwright,
-  baseURL,
-}, testInfo) => {
-  const { page, browser } = await loudMicPage(playwright, baseURL, testInfo);
-  try {
-    // the second pass runs to several lines
-    const newest =
-      "cursor and slow the sweep down at night so it doesn't wake me up, and keep the pointer still while I pinch, then let it move again once my fingers let go of it";
-    const f = await rambleFakes(page, ["smooth the", `smooth the ${newest}`]);
-    const origins = new Set<string>();
-    page.on("request", (req) => void origins.add(new URL(req.url()).origin));
-    await page.setViewportSize({ width: 375, height: 800 }); // the narrowest width
-    await page.goto("/");
-    await expect(page.getByText(T0)).toBeVisible();
+  page,
+}) => {
+  // the second pass runs to several lines
+  const newest =
+    "cursor and slow the sweep down at night so it doesn't wake me up, and keep the pointer still while I pinch, then let it move again once my fingers let go of it";
+  const f = await rambleFakes(page, ["smooth the", `smooth the ${newest}`]);
+  const origins = new Set<string>();
+  page.on("request", (req) => void origins.add(new URL(req.url()).origin));
+  await page.setViewportSize({ width: 375, height: 800 }); // the narrowest width
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
 
-    await page.keyboard.press("Space");
-    await expect(page.getByText("smooth the", { exact: true })).toBeVisible();
-    const stop = page.getByRole("button", { name: /Stop and draft/ });
-    const before = await stop.boundingBox();
-    await expect(page.getByText("smooth the cursor and")).toBeVisible();
-    // the live text holds its lines from the first tap: the controls don't move
-    expect(await stop.boundingBox()).toEqual(before);
-    // the second pass heard "smooth the" again, so only the words after it are dimmer
-    const color = (text: string) =>
-      page
-        .getByText(text, { exact: true })
-        .evaluate((el) => getComputedStyle(el).color);
-    expect(await color(newest)).not.toBe(await color(`smooth the ${newest}`));
-    await page.screenshot({
-      path: ".artifacts/e2e/live-text-375.png",
-      fullPage: true,
-    });
+  await page.keyboard.press("Space");
+  await expect(page.getByText("smooth the", { exact: true })).toBeVisible();
+  const stop = page.getByRole("button", { name: /Stop and draft/ });
+  const before = await stop.boundingBox();
+  await expect(page.getByText("smooth the cursor and")).toBeVisible();
+  // the live text holds its lines from the first tap: the controls don't move
+  expect(await stop.boundingBox()).toEqual(before);
+  // the second pass heard "smooth the" again, so only the words after it are dimmer
+  const color = (text: string) =>
+    page
+      .getByText(text, { exact: true })
+      .evaluate((el) => getComputedStyle(el).color);
+  expect(await color(newest)).not.toBe(await color(`smooth the ${newest}`));
+  await page.screenshot({
+    path: ".artifacts/e2e/live-text-375.png",
+    fullPage: true,
+  });
 
-    await page.keyboard.press("Space");
-    await expect(
-      page.getByRole("heading", { name: "Ready to file" }),
-    ).toBeVisible();
-    // the drafts come from the transcription, as before; the live words are gone
-    await expect(page.getByText("smooth the cursor and")).toHaveCount(0);
-    // (that no pass runs after the stop is proven on a fake clock in partial.test.ts)
-    expect(f.livePasses).toBeGreaterThanOrEqual(2);
-    // audio and text stay on the Mac: the page talks only to its own server
-    expect([...origins]).toEqual([new URL(page.url()).origin]);
-  } finally {
-    await browser.close();
-  }
+  await page.keyboard.press("Space");
+  await expect(
+    page.getByRole("heading", { name: "Ready to file" }),
+  ).toBeVisible();
+  // the drafts come from the transcription, as before; the live words are gone
+  await expect(page.getByText("smooth the cursor and")).toHaveCount(0);
+  // (that no pass runs after the stop is proven on a fake clock in partial.test.ts)
+  expect(f.livePasses).toBeGreaterThanOrEqual(2);
+  // audio and text stay on the Mac: the page talks only to its own server
+  expect([...origins]).toEqual([new URL(page.url()).origin]);
 });
 
 test("live text: the transcription replaces the live words when listening stops", async ({
-  playwright,
-  baseURL,
-}, testInfo) => {
-  const { page, browser } = await loudMicPage(playwright, baseURL, testInfo);
-  try {
-    let release = () => {};
-    const f: Fakes = {
-      spoken: [],
-      writes: [],
-      heard: ["Revise: make the sweep slower."],
-      rambleStream: [],
-      hold: ITEM,
-      live: ["revise make the"],
-      commandGate: new Promise<void>((done) => (release = done)),
-    };
-    await fake(page, f);
-    await page.goto("/");
-    await expect(page.getByText(T0)).toBeVisible();
-    await page.keyboard.press("u");
-    await expect.poll(() => f.spoken).toContain(ITEM); // the item is playing
+  page,
+}) => {
+  let release = () => {};
+  const f: Fakes = {
+    spoken: [],
+    writes: [],
+    heard: ["Revise: make the sweep slower."],
+    rambleStream: [],
+    hold: ITEM,
+    live: ["revise make the"],
+    commandGate: new Promise<void>((done) => (release = done)),
+  };
+  await fake(page, f);
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
+  await page.keyboard.press("u");
+  await expect.poll(() => f.spoken).toContain(ITEM); // the item is playing
 
-    await page.keyboard.press("Space");
-    await expect(page.getByText("revise make the")).toBeVisible();
-    await page.keyboard.press("Space");
-    // while the command is worked out, the transcription shows in the live words' place
-    await expect(
-      page.getByText("Revise: make the sweep slower."),
-    ).toBeVisible();
-    await expect(page.getByText("revise make the")).toHaveCount(0);
-    release();
-    await expect(page.getByRole("status")).toContainText(
-      "Revise on radar PR 14: make the sweep slower. Send?",
-    );
-  } finally {
-    await browser.close();
-  }
+  await page.keyboard.press("Space");
+  await expect(page.getByText("revise make the")).toBeVisible();
+  await page.keyboard.press("Space");
+  // while the command is worked out, the transcription shows in the live words' place
+  await expect(page.getByText("Revise: make the sweep slower.")).toBeVisible();
+  await expect(page.getByText("revise make the")).toHaveCount(0);
+  release();
+  await expect(page.getByRole("status")).toContainText(
+    "Revise on radar PR 14: make the sweep slower. Send?",
+  );
 });
 
 test("live text model missing: listening works, the stage panel names the command, the next tap checks again", async ({
-  playwright,
-  baseURL,
-}, testInfo) => {
-  const { page, browser } = await loudMicPage(playwright, baseURL, testInfo);
-  try {
-    const f = await rambleFakes(page, "missing");
-    await page.goto("/");
-    await expect(page.getByText(T0)).toBeVisible();
-    // named on open, before the first tap
-    await page.getByRole("button", { name: /Stages/ }).click();
-    const off = page.getByText(/^Live text is off/);
-    await expect(off).toHaveText(`${LIVE_OFF.message} ${LIVE_OFF.command}`);
-    await page.screenshot({
-      path: ".artifacts/e2e/live-text-off.png",
-      fullPage: true,
-    });
+  page,
+}) => {
+  const f = await rambleFakes(page, "missing");
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
+  // named on open, before the first tap
+  await page.getByRole("button", { name: /Stages/ }).click();
+  const off = page.getByText(/^Live text is off/);
+  await expect(off).toHaveText(`${LIVE_OFF.message} ${LIVE_OFF.command}`);
+  await page.screenshot({
+    path: ".artifacts/e2e/live-text-off.png",
+    fullPage: true,
+  });
 
-    await page.keyboard.press("Space");
-    await expect(
-      page.getByRole("button", { name: /Stop and draft/ }),
-    ).toBeVisible();
-    // listen for more than two beats of page time: a live pass would have gone by now
-    const now = () => page.evaluate(() => performance.now());
-    const from = await now();
-    await expect.poll(now).toBeGreaterThan(from + 2200);
-    expect(f.livePasses ?? 0).toBe(0); // the page knew from the open: no pass is sent
-    await expect(off).toHaveText(`${LIVE_OFF.message} ${LIVE_OFF.command}`);
-    // no live text area at all, so the screen is laid out as before live text
-    const liveText = page.locator(".ms-live");
-    await expect(liveText).toHaveCount(0);
-    await page.screenshot({
-      path: ".artifacts/e2e/live-text-off-listening.png",
-    });
+  await page.keyboard.press("Space");
+  await expect(
+    page.getByRole("button", { name: /Stop and draft/ }),
+  ).toBeVisible();
+  // listen for more than two beats of page time: a live pass would have gone by now
+  const now = () => page.evaluate(() => performance.now());
+  const from = await now();
+  await expect.poll(now).toBeGreaterThan(from + 2200);
+  expect(f.livePasses ?? 0).toBe(0); // the page knew from the open: no pass is sent
+  await expect(off).toHaveText(`${LIVE_OFF.message} ${LIVE_OFF.command}`);
+  // no live text area at all, so the screen is laid out as before live text
+  const liveText = page.locator(".ms-live");
+  await expect(liveText).toHaveCount(0);
+  await page.screenshot({
+    path: ".artifacts/e2e/live-text-off-listening.png",
+  });
 
-    // while the ramble is worked on, its transcription isn't shown there either
-    let release = () => {};
-    const held = new Promise<void>((done) => (release = done));
-    await page.route("**/api/rambles", async (r) => {
-      await held;
-      return r.fallback();
-    });
-    // the owner runs the command; the next listen (here, for the answer to the
-    // read-back) checks again, with no reload
-    f.live = ["drop the"];
-    await page.keyboard.press("Space");
-    await expect(
-      page.getByRole("button", { name: /Start a ramble/ }),
-    ).toBeDisabled();
-    await expect(liveText).toHaveCount(0);
-    await page.screenshot({ path: ".artifacts/e2e/live-text-off-working.png" });
-    release();
-    await expect(
-      page.getByRole("heading", { name: "Ready to file" }),
-    ).toBeVisible();
-    await expect(page.getByText("drop the", { exact: true })).toBeVisible();
-    await expect(off).toHaveCount(0);
-  } finally {
-    await browser.close();
-  }
+  // while the ramble is worked on, its transcription isn't shown there either
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route("**/api/rambles", async (r) => {
+    await held;
+    return r.fallback();
+  });
+  // the owner runs the command; the next listen (here, for the answer to the
+  // read-back) checks again, with no reload
+  f.live = ["drop the"];
+  await page.keyboard.press("Space");
+  await expect(
+    page.getByRole("button", { name: /Start a ramble/ }),
+  ).toBeDisabled();
+  await expect(liveText).toHaveCount(0);
+  await page.screenshot({ path: ".artifacts/e2e/live-text-off-working.png" });
+  release();
+  await expect(
+    page.getByRole("heading", { name: "Ready to file" }),
+  ).toBeVisible();
+  await expect(page.getByText("drop the", { exact: true })).toBeVisible();
+  await expect(off).toHaveCount(0);
 });
 
 test("live text slow pass: live text pauses, the final transcription still comes", async ({
-  playwright,
-  baseURL,
-}, testInfo) => {
-  const { page, browser } = await loudMicPage(playwright, baseURL, testInfo);
-  try {
-    const f = await rambleFakes(page, ["smooth the"]);
-    f.liveDelayMs = 1600; // past the 1.5 s limit
-    await page.goto("/");
-    await expect(page.getByText(T0)).toBeVisible();
+  page,
+}) => {
+  const f = await rambleFakes(page, ["smooth the"]);
+  f.liveDelayMs = 1600; // past the 1.5 s limit
+  await page.goto("/");
+  await expect(page.getByText(T0)).toBeVisible();
 
-    await page.keyboard.press("Space");
-    // the slow pass's words still show; then live text pauses for this recording
-    await expect(page.getByText("smooth the", { exact: true })).toBeVisible();
-    // two more beats of page time: a pass that hadn't paused would have started
-    const now = () => page.evaluate(() => performance.now());
-    const from = await now();
-    await expect.poll(now).toBeGreaterThan(from + 2200);
-    expect(f.livePasses).toBe(1);
+  await page.keyboard.press("Space");
+  // the slow pass's words still show; then live text pauses for this recording
+  await expect(page.getByText("smooth the", { exact: true })).toBeVisible();
+  // two more beats of page time: a pass that hadn't paused would have started
+  const now = () => page.evaluate(() => performance.now());
+  const from = await now();
+  await expect.poll(now).toBeGreaterThan(from + 2200);
+  expect(f.livePasses).toBe(1);
 
-    await page.keyboard.press("Space");
-    await expect(
-      page.getByRole("heading", { name: "Ready to file" }),
-    ).toBeVisible();
-    expect(f.livePasses).toBe(1);
-  } finally {
-    await browser.close();
-  }
+  await page.keyboard.press("Space");
+  await expect(
+    page.getByRole("heading", { name: "Ready to file" }),
+  ).toBeVisible();
+  expect(f.livePasses).toBe(1);
 });
 
 test("whisper missing: the error names the next step", async ({ page }) => {
@@ -1033,6 +959,7 @@ test("whisper missing: the error names the next step", async ({ page }) => {
   await expect(
     page.getByRole("button", { name: "Voice visual" }),
   ).toHaveAttribute("aria-pressed", "true");
+  await untilHeard(page);
   await page.getByRole("button", { name: "Voice visual" }).click();
   await expect(
     page.getByRole("alert").filter({ hasText: "whisper" }),
@@ -1456,70 +1383,56 @@ test("the voice visual leads at the centre, and nothing can pause it", async ({
 });
 
 test("Redo from the keyboard: the redone card arrives and focus comes back to its Redo", async ({
-  playwright,
-  baseURL,
-}, testInfo) => {
-  const { page, browser, loudest } = await loudMicPage(
-    playwright,
-    baseURL,
-    testInfo,
-  );
-  try {
-    const f: Fakes = {
-      spoken: [],
-      writes: [],
-      heard: ["make it shorter"],
-      rambleStream: [],
-    };
-    await fake(page, f);
-    const redone = {
-      ...ramble,
-      drafts: [draft("me/airmouse", "Smooth the cursor"), ramble.drafts[1]],
-    };
-    await page.route("**/api/rambles", (r) => {
-      if (r.request().method() === "GET")
-        return r.fulfill({ json: { ramble } });
-      f.writes.push({
-        ramble: field(r.request(), "text"),
-      });
-      return r.fulfill({ json: { say: READ_BACK, ramble: redone } });
+  page,
+}) => {
+  const f: Fakes = {
+    spoken: [],
+    writes: [],
+    heard: ["make it shorter"],
+    rambleStream: [],
+  };
+  await fake(page, f);
+  const redone = {
+    ...ramble,
+    drafts: [draft("me/airmouse", "Smooth the cursor"), ramble.drafts[1]],
+  };
+  await page.route("**/api/rambles", (r) => {
+    if (r.request().method() === "GET") return r.fulfill({ json: { ramble } });
+    f.writes.push({
+      ramble: field(r.request(), "text"),
     });
-    await page.goto("/");
-    await expect(
-      page.getByRole("heading", { name: "Ready to file" }),
-    ).toBeVisible();
-    const kept = page.locator(".ms-draft").nth(1);
-    await kept.evaluate((el) => el.setAttribute("data-kept", ""));
+    return r.fulfill({ json: { say: READ_BACK, ramble: redone } });
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Ready to file" }),
+  ).toBeVisible();
+  const kept = page.locator(".ms-draft").nth(1);
+  await kept.evaluate((el) => el.setAttribute("data-kept", ""));
 
-    await page.getByRole("button", { name: "Redo draft 1" }).focus();
-    await page.keyboard.press("Enter");
-    await expect(
-      page.getByRole("button", { name: /Stop listening/ }),
-    ).toBeVisible();
-    // the tone has reached the microphone, well above "barely heard"
-    await expect
-      .poll(loudest, { message: "the microphone never heard the tone" })
-      .toBeGreaterThan(0.05);
-    await page.keyboard.press("Space"); // done talking
+  await page.getByRole("button", { name: "Redo draft 1" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("button", { name: /Stop listening/ }),
+  ).toBeVisible();
+  await untilHeard(page);
+  await page.keyboard.press("Space"); // done talking
 
-    await expect(
-      page.getByText("Smooth the cursor", { exact: true }),
-    ).toBeVisible();
-    expect(f.writes).toContainEqual({ ramble: "redo 1: make it shorter" });
-    // the other card was kept, not mounted again
-    await expect(page.locator(".ms-draft").nth(1)).toHaveAttribute(
-      "data-kept",
-      "",
-    );
-    // Ramble reads the drafts back and waits; once the owner stops, focus
-    // comes back to Redo draft 1, on the new card.
-    await page.keyboard.press("Escape");
-    await expect(
-      page.getByRole("button", { name: "Redo draft 1" }),
-    ).toBeFocused();
-  } finally {
-    await browser.close();
-  }
+  await expect(
+    page.getByText("Smooth the cursor", { exact: true }),
+  ).toBeVisible();
+  expect(f.writes).toContainEqual({ ramble: "redo 1: make it shorter" });
+  // the other card was kept, not mounted again
+  await expect(page.locator(".ms-draft").nth(1)).toHaveAttribute(
+    "data-kept",
+    "",
+  );
+  // Ramble reads the drafts back and waits; once the owner stops, focus
+  // comes back to Redo draft 1, on the new card.
+  await page.keyboard.press("Escape");
+  await expect(
+    page.getByRole("button", { name: "Redo draft 1" }),
+  ).toBeFocused();
 });
 
 test("Drop from the keyboard: focus doesn't land on the next draft's Drop", async ({

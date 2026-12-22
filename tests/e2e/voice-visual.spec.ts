@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 declare global {
   interface Window {
-    __mic: { level(rms: number): void };
+    __mic: { level(rms: number): void; roomHeard: boolean };
   }
 }
 
@@ -20,7 +20,14 @@ async function scriptedMic(page: Page) {
     const dest = ctx.createMediaStreamDestination();
     osc.connect(gain).connect(dest);
     osc.start();
+    const read = AnalyserNode.prototype.getFloatTimeDomainData;
+    AnalyserNode.prototype.getFloatTimeDomainData = function (out) {
+      read.call(this, out);
+      const rms = Math.hypot(...out) / Math.sqrt(out.length);
+      if (rms > 1e-4) window.__mic.roomHeard = true; // quieter teaches it nothing
+    };
     window.__mic = {
+      roomHeard: false,
       level: (rms) => {
         gain.gain.cancelScheduledValues(0);
         gain.gain.setValueAtTime(rms * Math.SQRT2, ctx.currentTime);
@@ -90,6 +97,13 @@ async function listening(page: Page) {
     if (!(await ring.isVisible())) await page.keyboard.press("Space");
     await expect(ring).toBeVisible({ timeout: 500 });
   }).toPass();
+  // The level meter takes the first sound it reads as the room: a shout that
+  // arrives before the hiss would be taken for silence.
+  await expect
+    .poll(() => page.evaluate(() => window.__mic.roomHeard), {
+      message: "the page never heard the room",
+    })
+    .toBe(true);
 }
 
 /** The still's brightness follows the voice up and back down. */

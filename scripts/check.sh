@@ -2,7 +2,7 @@
 # factory-check: supports --quick
 # The one command that proves a change is OK. Agents, git hooks and CI all run
 # this, so local and CI results match. Exit non-zero on any failure.
-#   --quick  skips install, build and the UI checks, and runs only affected unit tests
+#   --quick  skips install, build, the end-to-end and UI checks, and runs only affected unit tests
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -62,6 +62,9 @@ npm run --silent build
 
 echo "== speed budgets (factory.json \"perf\")"
 python3 scripts/perf-check.py
+
+echo "== end to end (tests/e2e, on the build above)"
+E2E_BUILT=1 npx playwright test -c tests/e2e/playwright.config.ts
 
 if [ "${UI_CHECK:-on}" = skip ]; then
   echo "== ui: skipped (UI_CHECK=skip)"

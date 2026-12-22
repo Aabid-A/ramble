@@ -98,6 +98,8 @@ test("Back, Esc and browser back return to the main screen with the panel open",
   );
 
   await page.goForward();
+  // the address changes before the view listens for Esc
+  await expect(page.getByRole("heading", { name: "Cleaning" })).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("button", { name: /^Stages/ })).toHaveAttribute(
