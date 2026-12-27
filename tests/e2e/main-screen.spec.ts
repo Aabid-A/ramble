@@ -721,7 +721,8 @@ test("Nothing filed yet keeps the question open for the next tap", async ({
   };
   await fake(page, f);
   await page.route("**/api/rambles", (r) =>
-    r.request().method() === "POST" &&
+    // the recording itself is posted here too, and its body is not JSON
+    r.request().headers()["content-type"]?.startsWith("application/json") &&
     field(r.request(), "text") === "okay wait"
       ? r.fulfill({ json: { say: nothingFiled, ramble } })
       : r.fallback(),
