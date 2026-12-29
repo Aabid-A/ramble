@@ -3,10 +3,10 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev -H 127.0.0.1",
     "build": "next build",
-    "start": "next start",
-    "preview": "next start",
+    "start": "next start -H 127.0.0.1",
+    "preview": "next start -H 127.0.0.1",
     "lint": "eslint",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

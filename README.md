@@ -17,6 +17,12 @@ npm run dev
 
 Then open http://localhost:3000.
 
+Ramble acts with your `gh` login, so `npm run dev` and `npm run start` listen on
+this Mac only, and `/api/*` answers only a loopback `Host` (`localhost`,
+`127.0.0.1`, `[::1]`) and takes changes only from its own page. Passing
+`-- -H 0.0.0.0` serves the pages to your network, but not the API to browsers
+there; other clients can fake the `Host`, so only do it on a network you trust.
+
 Transcription runs on the Mac with whisper.cpp. Set it up once:
 
 ```sh
