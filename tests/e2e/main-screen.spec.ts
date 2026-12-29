@@ -775,6 +775,9 @@ test("Esc while a reply is prepared: nothing spoken, nothing sent", async ({
   await expect(page.getByRole("status")).not.toContainText("Listening");
 
   release();
+  // The button reads "Start a ramble" while Ramble is still stopping, so wait
+  // for the status to leave "Stopping" before the test checks and presses Space.
+  await expect(page.getByRole("status")).not.toContainText("Stopping");
   await expect(
     page.getByRole("button", { name: /Start a ramble/ }),
   ).toBeVisible();
