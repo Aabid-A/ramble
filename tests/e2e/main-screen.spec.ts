@@ -606,7 +606,6 @@ test("play update, revise, yes: Sent, and the update ends", async ({
 test("at a reply's read-back only a whole natural yes sends", async ({
   page,
 }) => {
-  await loudMic(page);
   const notAYes = [
     "yes, but change the title",
     "yeah, also add a dark mode",
@@ -651,6 +650,7 @@ test("at a reply's read-back only a whole natural yes sends", async ({
     "Nothing sent yet. Say yes to send, or redo and what to change.";
   for (let i = 0; i < notAYes.length; i++) {
     await expect(listening).toBeVisible();
+    await untilHeard(page);
     await page.keyboard.press("Space");
     await expect
       .poll(() => f.spoken.filter((s) => s === nothingSent).length)
@@ -659,6 +659,7 @@ test("at a reply's read-back only a whole natural yes sends", async ({
   }
 
   await expect(listening).toBeVisible();
+  await untilHeard(page);
   await page.keyboard.press("Space");
   await expect(page.getByText("Sent", { exact: true })).toBeVisible();
   expect(f.writes[0]).toEqual({
@@ -669,7 +670,6 @@ test("at a reply's read-back only a whole natural yes sends", async ({
 test("an approval's read-back offers yes or no, never a redo", async ({
   page,
 }) => {
-  await loudMic(page);
   const f: Fakes = {
     spoken: [],
     writes: [],
@@ -700,6 +700,7 @@ test("an approval's read-back offers yes or no, never a redo", async ({
   await expect(
     page.getByRole("button", { name: /Stop listening/ }),
   ).toBeVisible();
+  await untilHeard(page);
   await page.keyboard.press("Space");
   await expect
     .poll(() => f.spoken)
@@ -712,7 +713,6 @@ test("Nothing filed yet keeps the question open for the next tap", async ({
 }) => {
   const nothingFiled =
     "Nothing filed yet. Say yes to file, or redo and what to change.";
-  await loudMic(page);
   const f: Fakes = {
     spoken: [],
     writes: [],
@@ -721,7 +721,8 @@ test("Nothing filed yet keeps the question open for the next tap", async ({
   };
   await fake(page, f);
   await page.route("**/api/rambles", (r) =>
-    r.request().method() === "POST" &&
+    // the recording itself is posted here too, and its body is not JSON
+    r.request().headers()["content-type"]?.startsWith("application/json") &&
     field(r.request(), "text") === "okay wait"
       ? r.fulfill({ json: { say: nothingFiled, ramble } })
       : r.fallback(),
