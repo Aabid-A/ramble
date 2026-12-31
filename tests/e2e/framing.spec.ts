@@ -1,7 +1,6 @@
 // No other site may show Ramble in a frame: a click there could press Ramble's
 // own buttons, and the request guard would count it as Ramble's.
 import { createServer } from "node:http";
-import type { AddressInfo } from "node:net";
 
 import { expect, test } from "@playwright/test";
 
@@ -32,9 +31,12 @@ test("the browser refuses to show Ramble in another site's frame", async ({
   page.on("console", (message) => messages.push(message.text()));
 
   try {
-    const { port } = otherSite.address() as AddressInfo;
+    const address = otherSite.address();
+    if (address === null || typeof address === "string") {
+      throw new Error("the other site has no port");
+    }
     // waits for the frame too, shown or refused
-    await page.goto(`http://127.0.0.1:${port}/`);
+    await page.goto(`http://127.0.0.1:${address.port}/`);
 
     // soft, so a failure also says whether the browser gave the header as why
     await expect
