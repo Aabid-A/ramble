@@ -7,9 +7,11 @@ const nextConfig: NextConfig = {
   agentRules: false,
   experimental: {
     agentUpgrade: false,
-    // `src/proxy.ts` buffers each request body and silently cuts it at 10 MB by
-    // default, which a few minutes of a Ramble's audio passes.
-    proxyClientMaxBodySize: "500mb",
+    // `src/proxy.ts` buffers each request body and cuts it at this size (10 MB
+    // by default), which would cut a ramble's audio. The handlers cap audio at
+    // `maxAudioBytes` (100 MB). The extra 1 MB keeps an upload over the cap
+    // longer than the cap after the cut, so it is still refused as too large.
+    proxyClientMaxBodySize: "101mb",
   },
 };
 

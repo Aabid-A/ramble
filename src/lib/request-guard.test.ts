@@ -64,6 +64,23 @@ describe("refusal", () => {
     }
   });
 
+  it.each(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])(
+    "refuses a cross-site %s",
+    (method) => {
+      const headers = { ...own, "sec-fetch-site": "cross-site" };
+      expect(check(method, headers)).not.toBeNull();
+    },
+  );
+
+  it.each(["same-origin", "same-site", "none"])(
+    "allows a read the browser marks %s",
+    (site) => {
+      for (const host of ["localhost:3000", "127.0.0.1:3000"]) {
+        expect(check("GET", { host, "sec-fetch-site": site })).toBeNull();
+      }
+    },
+  );
+
   it("allows reads from another origin", () => {
     for (const method of ["GET", "HEAD"]) {
       expect(
